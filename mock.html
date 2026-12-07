@@ -87,13 +87,25 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
   <div class="card">
     <h2>면접관 목소리</h2>
     <div class="grid">
-      <label class="f">Ken (Hiring Manager)
-        <span class="keyrow"><select id="voiceKen"></select><button class="btn small" data-try="ken">▶</button></span></label>
-      <label class="f">Maya (Senior Process Engineer)
-        <span class="keyrow"><select id="voiceMaya"></select><button class="btn small" data-try="maya">▶</button></span></label>
+      <label class="f">음성 엔진
+        <select id="ttsEngine"><option value="openai">OpenAI AI 음성 (자연스러움, 추천)</option><option value="device">기기 음성 (무료, 품질은 기기마다 다름)</option></select></label>
       <label class="f">말 속도 <input type="number" id="rate" min="0.6" max="1.3" step="0.05"></label>
     </div>
-    <p class="hint">기기에 있는 영어 음성만 나옵니다. 두 사람이 같은 음성이면 높낮이로 구분합니다.</p>
+    <div class="grid ai-only" style="margin-top:12px">
+      <label class="f">Ken AI 음성
+        <span class="keyrow"><select id="aiKen"></select><button class="btn small" data-try="ken">▶</button></span></label>
+      <label class="f">Maya AI 음성
+        <span class="keyrow"><select id="aiMaya"></select><button class="btn small" data-try="maya">▶</button></span></label>
+      <label class="f">AI 음성 모델 <input type="text" id="ttsModel" spellcheck="false"></label>
+    </div>
+    <div class="grid dev-only" style="margin-top:12px">
+      <label class="f">Ken 기기 음성
+        <span class="keyrow"><select id="voiceKen"></select><button class="btn small" data-try="ken">▶</button></span></label>
+      <label class="f">Maya 기기 음성
+        <span class="keyrow"><select id="voiceMaya"></select><button class="btn small" data-try="maya">▶</button></span></label>
+    </div>
+    <p class="hint ai-only">AI 음성은 OpenAI가 합성한 목소리입니다(실제 사람 아님). OpenAI 키로 문장마다 음성을 만들기 때문에 사용량만큼 요금이 조금 들고, 다음 문장을 미리 만들어 둬서 대기는 짧습니다. 실패하면 자동으로 기기 음성으로 바뀝니다. OpenAI가 추천하는 최고 품질 음성은 marin, cedar입니다. 모델 gpt-4o-mini-tts는 OpenAI 문서상 2027-01-06 종료 예정입니다.</p>
+    <p class="hint dev-only">기기에 있는 영어 음성만 나옵니다. "자동 선택"은 로봇 같은 장난감 음성(Fred 등)을 빼고 Google·Siri·Natural 계열을 우선 고릅니다.</p>
   </div>
 
   <div class="card">
@@ -309,7 +321,8 @@ const store = {
 };
 const K = { cfg: 'mock-cfg', openai: 'mock-openai-key', anthropic: 'mock-anthropic-key', facts: 'mock-facts', hist: 'mock-history' };
 const DEF = { mode: 'full', perPerson: 5, limit: 90, followWait: 2, followups: true, hideText: true, weakFirst: true,
-  sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', voiceKen: '', voiceMaya: '', rate: 0.95 };
+  sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', voiceKen: '', voiceMaya: '', rate: 0.95,
+  ttsEngine: 'openai', ttsModel: 'gpt-4o-mini-tts', aiKen: 'cedar', aiMaya: 'marin' };
 let cfg = Object.assign({}, DEF, store.get(K.cfg, {}));
 const secret = { openaiKey: store.get(K.openai, ''), anthropicKey: store.get(K.anthropic, ''), facts: store.get(K.facts, '') };
 
@@ -331,11 +344,22 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 const S = window.speechSynthesis;
 let voices = [];
 const KEEP = new Set();
-const MALE = /\b(daniel|alex|fred|aaron|arthur|oliver|gordon|rishi|tom|guy|david|mark|christopher|eric|andrew|brian|ryan|roger|george|james|reed|eddy|ralph|male)\b/i;
-const FEMALE = /\b(samantha|karen|moira|tessa|victoria|serena|kate|susan|allison|ava|zoe|nicky|aria|jenny|zira|emma|michelle|sonia|libby|natasha|hazel|flo|shelley|sandy|female|google us english)\b/i;
+const MALE = /\b(daniel|alex|aaron|arthur|oliver|gordon|rishi|tom|guy|david|mark|christopher|eric|andrew|brian|ryan|roger|george|james|evan|nathan|steffan|male)\b/i;
+const FEMALE = /\b(samantha|karen|moira|tessa|victoria|serena|kate|susan|allison|ava|zoe|nicky|aria|jenny|zira|emma|michelle|sonia|libby|natasha|hazel|female|google us english)\b/i;
+// macOS novelty / low-quality voices that sound robotic
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|kathy|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+function voiceScore(v) {
+  let s = 0;
+  if (NOVELTY.test(v.name)) s -= 100;
+  if (/natural|neural|premium|enhanced|siri/i.test(v.name)) s += 30;
+  if (/google/i.test(v.name)) s += 20;
+  if (/microsoft/i.test(v.name) && /online/i.test(v.name)) s += 25;
+  if (/\b(samantha|daniel|karen|aria|jenny|guy|ava|zoe|evan|nathan|moira|serena|allison)\b/i.test(v.name)) s += 8;
+  return s - rankLang(v) * 3;
+}
 function loadVoices() {
   voices = (S ? S.getVoices() : []).filter(v => /^en[-_]/i.test(v.lang) || /^en$/i.test(v.lang));
-  voices.sort((a, b) => rankLang(a) - rankLang(b));
+  voices.sort((a, b) => voiceScore(b) - voiceScore(a));
   for (const [sel, key] of [['voiceKen','voiceKen'],['voiceMaya','voiceMaya']]) {
     const el = $(sel);
     el.innerHTML = '<option value="">자동 선택</option>' + voices.map(v => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
@@ -358,7 +382,84 @@ function setTalking(who, on) {
   const t = who === 'ken' ? $('tileKen') : who === 'maya' ? $('tileMaya') : null;
   if (t) t.classList.toggle('talking', on);
 }
-function speak(who, text, rateMul = 1) {
+/* ---- OpenAI text-to-speech (natural voices), with cache + prefetch; falls back to device voices ---- */
+const AI_VOICES = ['marin','cedar','alloy','ash','ballad','coral','echo','fable','nova','onyx','sage','shimmer','verse'];
+const AI_STYLE = {
+  ken: 'You are Ken, a hiring manager at a semiconductor equipment company in Tokyo, speaking in a job interview on a video call. Calm, warm, kind and polite. Clear, standard English with natural intonation. Natural pace, not rushed.',
+  maya: 'You are Maya, a senior process engineer, speaking in a job interview on a video call. Direct, focused and professional, but not rude. Clear, standard English with natural intonation. Natural pace.',
+  me: 'A presenter giving a short technical talk. Clear, standard English, calm and steady pace.'
+};
+const ttsAudio = new Audio(); ttsAudio.preload = 'auto';
+const ttsCache = new Map();
+let ttsFails = 0, audioUnlocked = false;
+function silentWavURL() {
+  const n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function unlockAudioEl() { // must run inside a user tap (iOS)
+  if (audioUnlocked) return; audioUnlocked = true;
+  try { ttsAudio.src = silentWavURL(); const p = ttsAudio.play(); if (p) p.catch(() => { audioUnlocked = false; }); } catch (e) { audioUnlocked = false; }
+}
+document.addEventListener('pointerdown', unlockAudioEl, { capture: true });
+const aiVoice = who => who === 'maya' ? cfg.aiMaya : cfg.aiKen;
+const useAI = () => cfg.ttsEngine === 'openai' && !!secret.openaiKey && ttsFails < 2;
+function ttsGet(who, text) {
+  const key = [cfg.ttsModel, aiVoice(who), who, text].join('|');
+  if (!ttsCache.has(key)) {
+    const p = (async () => {
+      const body = { model: cfg.ttsModel, voice: aiVoice(who), input: text, response_format: 'mp3' };
+      if (!/^tts-1/i.test(cfg.ttsModel)) body.instructions = AI_STYLE[who] || AI_STYLE.me;
+      let r;
+      try { r = await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { Authorization: 'Bearer ' + secret.openaiKey, 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
+      catch (e) { throw new ApiError('네트워크 오류: ' + e.message, 0, 'openai', 'net'); }
+      if (!r.ok) throw await readErr(r, 'openai');
+      return URL.createObjectURL(await r.blob());
+    })();
+    p.catch(() => ttsCache.delete(key));
+    ttsCache.set(key, p);
+  }
+  return ttsCache.get(key);
+}
+function ttsPrefetch(who, text) { if (useAI() && text) ttsGet(who, text).catch(e => { if (e.kind === 'auth') ttsFails = 2; }); }
+function isSpeaking() { return (!ttsAudio.paused && !ttsAudio.ended && ttsAudio.currentTime > 0) || (S && S.speaking); }
+function stopSpeaking() { try { ttsAudio.pause(); } catch (e) {} if (S) S.cancel(); if (flow.cancelSpeech) flow.cancelSpeech(); }
+async function speak(who, text, rateMul = 1) {
+  if (!text) return;
+  if (useAI()) {
+    let url;
+    try { url = await ttsGet(who, text); ttsFails = 0; }
+    catch (e) {
+      ttsFails++; if (e.kind === 'auth') ttsFails = 2;
+      if (ttsFails >= 2 && flow.running) banner('AI 음성을 만들지 못해 기기 음성으로 바꿉니다: ' + e.message);
+      return speakDevice(who, text, rateMul);
+    }
+    if (flow.running && (flow.aborted || flow.skip)) return;
+    return playURL(who, url, text, rateMul);
+  }
+  return speakDevice(who, text, rateMul);
+}
+function playURL(who, url, text, rateMul) {
+  return new Promise(resolve => {
+    const a = ttsAudio, rate = Math.min(1.6, Math.max(0.5, (+cfg.rate || 0.95) * rateMul));
+    let done = false;
+    const fin = () => { if (done) return; done = true; clearTimeout(t); a.onended = a.onerror = null; setTalking(who, false); resolve(); };
+    const t = setTimeout(fin, 120000);
+    a.onended = fin; a.onerror = fin;
+    a.src = url; a.defaultPlaybackRate = rate; a.playbackRate = rate;
+    try { a.preservesPitch = true; a.webkitPreservesPitch = true; } catch (e) {}
+    setTalking(who, true);
+    flow.cancelSpeech = () => { a.pause(); fin(); };
+    const p = a.play();
+    if (p) p.catch(() => { // playback blocked (no user tap yet): use device voice instead
+      if (done) return; done = true; clearTimeout(t); setTalking(who, false);
+      speakDevice(who, text, rateMul).then(resolve);
+    });
+  });
+}
+function speakDevice(who, text, rateMul = 1) {
   return new Promise(resolve => {
     if (!S || !text) { resolve(); return; }
     const u = new SpeechSynthesisUtterance(text);
@@ -806,9 +907,18 @@ function presentation() {
 }
 
 const ACKS = ['Thank you.', 'I see.', 'Okay, thank you.', 'Alright.', 'Okay.'];
+function prefetchAhead(steps, i, k = 3) {
+  for (let j = i; j < Math.min(steps.length, i + k); j++) {
+    const s = steps[j];
+    if (s.t === 'say') ttsPrefetch(s.by, s.text);
+    else if (s.t === 'q') ttsPrefetch(s.q.by, s.q.text);
+  }
+}
 async function run(steps) {
+  for (const by of ['ken', 'maya']) for (const a of ACKS.concat(['Okay, next question.', 'Thank you. Next question.', 'Sure.', 'Let me say it another way.'])) ttsPrefetch(by, a);
   for (let i = 0; i < steps.length && !flow.aborted; i++) {
     const s = steps[i];
+    prefetchAhead(steps, i);
     if (s.t === 'part') { $('partLbl').textContent = s.label; continue; }
     if (s.t === 'say') { setPhase('idle'); showQ('', false); setStatus(''); await speak(s.by, s.text); continue; }
     if (s.t === 'present') { await presentation(); continue; }
@@ -834,7 +944,7 @@ function endInterview() {
   if (!flow.running) return;
   flow.running = false;
   clearInterval(clockT);
-  if (S) S.cancel();
+  stopSpeaking();
   stopMedia();
   sess.ended = Date.now();
   persist();
@@ -875,7 +985,10 @@ $('repeatBtn').onclick = async () => {
   setPhase('repeating');
   setStatus('다시 말하는 중… (녹음 일시정지)');
   const simple = c.repeats >= 2 && c.q.simple;
-  await speak(c.q.by, simple ? 'Let me say it another way. ' + c.q.simple : 'Sure. ' + c.q.text, simple ? 0.88 : 0.8);
+  if (simple) ttsPrefetch(c.q.by, c.q.simple); // made while the lead-in plays
+  await speak(c.q.by, simple ? 'Let me say it another way.' : 'Sure.');
+  if (flow.aborted || flow.rec !== rec) return;
+  await speak(c.q.by, simple ? c.q.simple : c.q.text, simple ? 0.9 : 0.82); // question audio is already cached
   if (flow.aborted || flow.rec !== rec) return;
   setPhase('recording');
   rec.resume();
@@ -896,6 +1009,7 @@ $('startBtn').onclick = async () => {
   // Unlock audio inside the click (iOS Safari needs a user gesture)
   try { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = audioCtx || new AC(); audioCtx.resume(); } catch (e) { audioCtx = null; }
   if (S) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; S.speak(u); }
+  unlockAudioEl();
   const micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }).catch(() => null);
   $('startBtn').disabled = true; $('startBtn').textContent = '준비 중…';
@@ -1000,7 +1114,7 @@ $('resBody').addEventListener('click', e => {
   if (b.dataset.regrade) { const it = find(b.dataset.regrade); if (it) { shownSess.summary = null; withSess(shownSess, () => gradeItem(it)); } }
   if (b.dataset.say) {
     const it = find(b.dataset.say);
-    if (S && S.speaking) { S.cancel(); return; }
+    if (isSpeaking()) { stopSpeaking(); return; }
     if (it && it.grade) speak('ken', it.grade.improved_answer, 0.95);
   }
 });
@@ -1023,13 +1137,19 @@ $('histBtn').onclick = () => { renderHistory(); show('history'); };
 $('clearHist').onclick = () => { if (!confirm('저장된 면접 기록을 모두 지울까요?')) return; history = []; store.del(K.hist); renderHistory(); };
 
 /* ---------------- setup form ---------------- */
-const NUMS = ['perPerson','limit','followWait','rate'], TEXTS = ['mode','sttModel','claudeModel','followModel','voiceKen','voiceMaya'], BOOLS = ['followups','hideText','weakFirst'];
+const NUMS = ['perPerson','limit','followWait','rate'], TEXTS = ['mode','sttModel','claudeModel','followModel','voiceKen','voiceMaya','ttsEngine','ttsModel','aiKen','aiMaya'], BOOLS = ['followups','hideText','weakFirst'];
+for (const id of ['aiKen', 'aiMaya']) $(id).innerHTML = AI_VOICES.map(v => `<option value="${v}">${v}${v === 'marin' || v === 'cedar' ? ' (최고 품질)' : ''}</option>`).join('');
+function syncEngineUI() {
+  const ai = $('ttsEngine').value === 'openai';
+  document.querySelectorAll('.ai-only').forEach(e => e.hidden = !ai);
+  document.querySelectorAll('.dev-only').forEach(e => e.hidden = ai);
+}
 function fillSetup() {
   for (const k of NUMS) $(k).value = cfg[k];
   for (const k of TEXTS) if (k.startsWith('voice')) { $(k).value = voices.some(v => v.name === cfg[k]) ? cfg[k] : ''; } else $(k).value = cfg[k];
   for (const k of BOOLS) $(k).checked = !!cfg[k];
   $('openaiKey').value = secret.openaiKey; $('anthropicKey').value = secret.anthropicKey; $('facts').value = secret.facts;
-  factInfo();
+  syncEngineUI(); factInfo();
 }
 function readSetup() {
   for (const k of NUMS) { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; }
@@ -1041,7 +1161,7 @@ function readSetup() {
   secret.openaiKey ? store.set(K.openai, secret.openaiKey) : store.del(K.openai);
   secret.anthropicKey ? store.set(K.anthropic, secret.anthropicKey) : store.del(K.anthropic);
   secret.facts.trim() ? store.set(K.facts, secret.facts) : store.del(K.facts);
-  factInfo();
+  syncEngineUI(); factInfo();
 }
 function factInfo() {
   const n = secret.facts.trim().length;
@@ -1053,7 +1173,7 @@ $('setup').addEventListener('input', e => { if (e.target.id === 'facts' || /Key$
 $('setup').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.clear) { $(b.dataset.clear).value = ''; readSetup(); }
-  if (b.dataset.try) { e.preventDefault(); readSetup(); if (S) S.cancel(); speak(b.dataset.try, b.dataset.try === 'ken' ? "Hello, I'm Ken. Please introduce yourself briefly." : "Hi, I'm Maya. Can you explain the ALD cycle?"); }
+  if (b.dataset.try) { e.preventDefault(); readSetup(); stopSpeaking(); speak(b.dataset.try, b.dataset.try === 'ken' ? "Hello, I'm Ken. Please introduce yourself briefly." : "Hi, I'm Maya. Can you explain the ALD cycle?"); }
 });
 const out = t => { $('testOut').textContent = t; };
 $('testKeys').onclick = async () => {
@@ -1164,7 +1284,7 @@ window.__deckLeave = () => {
   if (D.reh) abortRehearsal();
   if (D.rec) { try { D.rec.stop(); } catch (e) {} D.rec = null; clearInterval(D.recT); }
   if (D.stream) { D.stream.getTracks().forEach(t => t.stop()); D.stream = null; }
-  if (S) S.cancel();
+  stopSpeaking();
 };
 async function pageURL(i) {
   if (D.urls[i]) return D.urls[i];
@@ -1420,7 +1540,7 @@ function bindDeck() {
   const j = $('dJump'); if (j) j.onchange = () => { D.i = +j.value; renderDeck(); };
   const t = $('dTarget'); if (t) t.onchange = async () => { const v = Math.max(5, Math.min(300, Math.round(+t.value || 0))); D.deck.targets[D.i] = v; await idbPut('meta', 'deck', D.deck); renderDeck(); };
   const mv = $('myVer'); if (mv) mv.ontoggle = () => { D.verOpen = mv.open; };
-  on('verSpeak', () => { const p = D.prac[D.i]; if (S && S.speaking) { S.cancel(); return; } speak('me', p.versions[p.versions.length - 1].text, 0.95); });
+  on('verSpeak', () => { const p = D.prac[D.i]; if (isSpeaking()) { stopSpeaking(); return; } speak('me', p.versions[p.versions.length - 1].text, 0.95); });
   on('dRec', toggleRec);
   on('rehNext', rehNext);
   on('rehStop', () => { if (confirm('리허설을 중단할까요? (녹음은 버립니다)')) { abortRehearsal(); renderDeck(); } });
@@ -1436,7 +1556,7 @@ $('deckBody').addEventListener('click', async e => {
     pr.versions.push({ text: a.result.corrected, keys: a.result.key_sentences || [], date: Date.now(), from: a.id });
     await savePrac(i); D.verOpen = true; renderDeck();
   }
-  if (b.dataset.speak) { const a = find(b.dataset.speak); if (S && S.speaking) { S.cancel(); return; } if (a && a.result) speak('me', a.result.corrected, 0.95); }
+  if (b.dataset.speak) { const a = find(b.dataset.speak); if (isSpeaking()) { stopSpeaking(); return; } if (a && a.result) speak('me', a.result.corrected, 0.95); }
   if (b.dataset.goslide != null) { D.i = +b.dataset.goslide; D.view = 'slide'; if (b.dataset.aid) D.sel[D.i] = b.dataset.aid; renderDeck(); }
 });
 
@@ -1455,7 +1575,7 @@ async function toggleRec() {
   if (!secret.openaiKey || !secret.anthropicKey) { deckMsg('설정 화면에서 OpenAI 키와 Anthropic 키를 먼저 넣어 주세요.', 'err'); return; }
   if (pickMime() === null) { deckMsg('이 브라우저는 녹음을 지원하지 않습니다.', 'err'); return; }
   if (!await ensureMic()) return;
-  if (S) S.cancel();
+  stopSpeaking();
   deckMsg('');
   D.rec = startRec();
   renderDeck();
@@ -1470,7 +1590,7 @@ async function startRehearsal() {
   if (!secret.openaiKey || !secret.anthropicKey) { deckMsg('설정 화면에서 OpenAI 키와 Anthropic 키를 먼저 넣어 주세요.', 'err'); return; }
   if (pickMime() === null) { deckMsg('이 브라우저는 녹음을 지원하지 않습니다.', 'err'); return; }
   if (!await ensureMic()) return;
-  if (S) S.cancel();
+  stopSpeaking();
   deckMsg('');
   D.i = 0; D.view = 'slide';
   const now = performance.now();
