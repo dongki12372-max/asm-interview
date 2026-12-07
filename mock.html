@@ -115,12 +115,13 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
         <span class="keyrow"><input type="password" id="openaiKey" autocomplete="off" spellcheck="false" placeholder="sk-..."><button class="btn small" data-clear="openaiKey">지우기</button></span></label>
       <label class="f">Anthropic API 키 (채점·꼬리 질문)
         <span class="keyrow"><input type="password" id="anthropicKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button class="btn small" data-clear="anthropicKey">지우기</button></span></label>
-      <label class="f">받아쓰기 모델 <input type="text" id="sttModel" spellcheck="false"></label>
+      <label class="f">받아쓰기 모델
+        <select id="sttModel"><option value="gpt-transcribe">gpt-transcribe (OpenAI 권장, 최신)</option><option value="whisper-1">whisper-1 (기본값)</option><option value="gpt-4o-transcribe">gpt-4o-transcribe</option><option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option></select></label>
       <label class="f">채점 모델 <input type="text" id="claudeModel" spellcheck="false"></label>
       <label class="f">꼬리 질문 모델 <input type="text" id="followModel" spellcheck="false"></label>
     </div>
     <p class="hint">키는 이 브라우저의 localStorage에만 저장되고, OpenAI·Anthropic 서버로만 직접 전송됩니다. 공용 기기에서는 쓰고 나서 지우세요.<br>
-    받아쓰기 기본값은 whisper-1입니다(OpenAI 문서상 2027-02-26 종료 예정, 권장 후속 모델은 gpt-transcribe). Claude 기본값은 claude-opus-5-5.</p>
+    받아쓰기 모델은 목록에서 고릅니다. gpt-transcribe가 OpenAI 권장 모델이고, whisper-1을 포함한 나머지는 OpenAI 문서상 2027-02-26 종료 예정입니다. 바꾼 뒤 "마이크 테스트"로 확인하세요. Claude 기본값은 claude-opus-5-5.</p>
     <div class="row" style="margin-top:10px">
       <button class="btn" id="testKeys">키 확인</button>
       <button class="btn" id="testClaude">Claude 호출 테스트</button>
@@ -547,15 +548,25 @@ async function claudeJSON({ model, system, user, schema, effort = 'medium', maxT
 const STT_PROMPT = 'Job interview answer by Dongki Lee, a Korean plasma engineer, for ASM Japan. Terms: PEALD, ALD, ALE, atomic layer etching, fluorocarbon, C4F8, C3F6, C4F6, SiO2, Si3N4, QMS, RGA, orifice, ellipsometer, cut-off probe, CCP, ICP, Eagle XP8, Chungnam National University. Um, uh, so, I mean...';
 async function transcribe(blob) {
   const ext = /mp4|m4a|aac/i.test(blob.type) ? 'mp4' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
-  const fd = new FormData();
-  fd.append('file', blob, 'answer.' + ext);
-  fd.append('model', cfg.sttModel);
-  if (!/^gpt-transcribe/i.test(cfg.sttModel)) fd.append('language', 'en');
-  fd.append('prompt', STT_PROMPT);
-  fd.append('response_format', 'json');
-  let r;
-  try { r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + secret.openaiKey }, body: fd }); }
-  catch (e) { throw new ApiError('네트워크 오류: ' + e.message, 0, 'openai', 'net'); }
+  const send = async extras => {
+    const fd = new FormData();
+    fd.append('file', blob, 'answer.' + ext);
+    fd.append('model', cfg.sttModel);
+    if (extras) {
+      // gpt-transcribe takes "languages" instead of "language" (never both); it detects English by itself
+      if (!/^gpt-transcribe/i.test(cfg.sttModel)) fd.append('language', 'en');
+      fd.append('prompt', STT_PROMPT);
+      fd.append('response_format', 'json');
+    }
+    try { return await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + secret.openaiKey }, body: fd }); }
+    catch (e) { throw new ApiError('네트워크 오류: ' + e.message, 0, 'openai', 'net'); }
+  };
+  let r = await send(true);
+  if (r.status === 400) { // a model may not accept the optional fields: try once with only file + model
+    const first = await readErr(r, 'openai');
+    r = await send(false);
+    if (!r.ok) throw first;
+  }
   if (!r.ok) throw await readErr(r, 'openai');
   const j = await r.json();
   return String(j.text || '').trim();
@@ -1180,6 +1191,7 @@ function syncEngineUI() {
 }
 function fillSetup() {
   for (const k of NUMS) $(k).value = cfg[k];
+  if (![...$('sttModel').options].some(o => o.value === cfg.sttModel)) $('sttModel').add(new Option(cfg.sttModel, cfg.sttModel));
   for (const k of TEXTS) if (k.startsWith('voice')) { $(k).value = voices.some(v => v.name === cfg[k]) ? cfg[k] : ''; } else $(k).value = cfg[k];
   for (const k of BOOLS) $(k).checked = !!cfg[k];
   $('openaiKey').value = secret.openaiKey; $('anthropicKey').value = secret.anthropicKey; $('facts').value = secret.facts;
