@@ -119,6 +119,7 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
         <select id="sttModel"><option value="gpt-transcribe">gpt-transcribe (OpenAI 권장, 최신)</option><option value="whisper-1">whisper-1 (기본값)</option><option value="gpt-4o-transcribe">gpt-4o-transcribe</option><option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option></select></label>
       <label class="f">채점 모델 <input type="text" id="claudeModel" spellcheck="false"></label>
       <label class="f">꼬리 질문 모델 <input type="text" id="followModel" spellcheck="false"></label>
+      <label class="f">면접관 답변 모델 (내 질문에 답할 때) <input type="text" id="replyModel" spellcheck="false"></label>
     </div>
     <p class="hint">키는 이 브라우저의 localStorage에만 저장되고, OpenAI·Anthropic 서버로만 직접 전송됩니다. 공용 기기에서는 쓰고 나서 지우세요.<br>
     받아쓰기 모델은 목록에서 고릅니다. gpt-transcribe가 OpenAI 권장 모델이고, whisper-1을 포함한 나머지는 OpenAI 문서상 2027-02-26 종료 예정입니다. 바꾼 뒤 "마이크 테스트"로 확인하세요. Claude 기본값은 claude-opus-5-5.</p>
@@ -161,6 +162,17 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
 .self .initials{width:56px;height:56px;border-radius:50%;background:#6264a7;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:20px}
 .self .meter{position:absolute;left:0;bottom:0;height:4px;background:#7f85f5;width:0;transition:width .1s}
 .self.presenting{width:46%}
+.share{background:#000;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0;cursor:pointer;order:-1}
+.share img{max-width:100%;max-height:100%;display:block}
+.stage.sharing{grid-template-columns:1fr 170px;grid-template-rows:repeat(3,1fr)}
+.stage.sharing .share{grid-column:1;grid-row:1/4}
+.stage.sharing .tile{grid-column:2}
+.stage.sharing .self{position:relative;right:auto;bottom:auto;width:auto;aspect-ratio:auto;grid-column:2;min-height:0}
+.stage.sharing .name{font-size:11px;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden}
+.ptime{font-size:24px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;margin-right:8px}
+.ptime.overt{color:#ff6b6b}
+.replies{border-left:3px solid #7f85f5;padding:4px 0 4px 10px;font-size:15px}
+.replies b{font-size:13px;color:var(--mut)}
 .caption{padding:6px 14px;min-height:64px;display:grid;gap:4px;align-content:center;text-align:center}
 .caption .qtext{font-size:clamp(16px,2.4vw,20px);line-height:1.35;background:rgba(0,0,0,.45);border-radius:8px;padding:6px 10px;justify-self:center;max-width:900px}
 .caption .status{font-size:14px;color:#c8c8d0;font-variant-numeric:tabular-nums}
@@ -186,6 +198,9 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
   .stage{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
   .self{width:34%;right:12px;bottom:12px}
   .self.presenting{width:60%}
+  .stage.sharing{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 84px}
+  .stage.sharing .share{grid-column:1/4;grid-row:1}
+  .stage.sharing .tile,.stage.sharing .self{grid-column:auto;grid-row:2}
   .cb{padding:0 10px;font-size:13px}
 }
 </style>
@@ -195,10 +210,13 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
     <div class="tile ken" id="tileKen"><div class="name"><i></i>Ken · Hiring Manager</div></div>
     <div class="tile maya" id="tileMaya"><div class="name"><i></i>Maya · Senior Process Engineer</div></div>
     <div class="self" id="tileMe"><video id="meVideo" playsinline muted autoplay hidden></video><div class="initials" id="meInit">DL</div><div class="meter" id="meter"></div><div class="name"><i></i>Dongki Lee (나)</div></div>
+    <div class="share" id="slideShare" hidden></div>
     <div class="banner" id="roomBanner" hidden></div>
   </div>
   <div class="caption"><div class="qtext" id="qtext" hidden></div><div class="status" id="status"></div></div>
   <div class="controls">
+    <button class="cb" id="slidePrev" hidden>◀ 이전 장</button>
+    <button class="cb" id="slideNext" hidden>다음 장 ▶</button>
     <button class="cb" id="peekBtn" disabled>글자 보기</button>
     <button class="cb" id="repeatBtn" disabled>Could you repeat that?</button>
     <button class="cb primary" id="doneBtn" disabled>답변 끝</button>
@@ -322,7 +340,7 @@ const store = {
 };
 const K = { cfg: 'mock-cfg', openai: 'mock-openai-key', anthropic: 'mock-anthropic-key', facts: 'mock-facts', hist: 'mock-history' };
 const DEF = { mode: 'full', perPerson: 5, limit: 90, followWait: 2, followups: true, hideText: true, weakFirst: true,
-  sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', voiceKen: '', voiceMaya: '', rate: 0.95,
+  sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', replyModel: 'claude-haiku-5-5', voiceKen: '', voiceMaya: '', rate: 0.95,
   ttsEngine: 'device', ttsModel: 'gpt-4o-mini-tts', aiKen: 'cedar', aiMaya: 'marin', v: 2 };
 let cfg = Object.assign({}, DEF, store.get(K.cfg, {}));
 if ((store.get(K.cfg, {}).v || 0) < 2) { // one-time: move to the new default voices (Google first)
@@ -618,7 +636,7 @@ Score each item from 0 to 5 (integers):
 - english: grammar, word choice, and whether sentences are finished. Do not penalize likely transcription errors.
 - delivery: length (30-60 seconds is ideal; under 20 seconds or over 90 seconds loses points), repeating the same words, too many "uh/um" fillers.
 
-For the closing question "Do you have any questions for us?", content means: are his questions appropriate, specific, and do they show interest in the role and team? Questions about salary or vacation as the first question are weak.
+For the closing part (he is asked whether he has questions, or more questions, for the interviewers), the transcript contains HIS questions to them. There content means: are his questions appropriate, specific, and do they show interest in the role and team? Questions about salary or vacation as the first question are weak.
 
 Writing rules:
 - feedback_ko: 2-3 sentences in Korean. One thing he did well and one thing to fix. Do not only praise.
@@ -632,7 +650,7 @@ function gradeUser(it) {
   const p = PEOPLE[it.by];
   return `Interviewer: ${p.name} (${p.role})
 ${it.follow ? `This is a follow-up question. The main question was: "${it.parentText}"\n` : ''}Question: "${it.text}"
-Answer duration: ${Math.round(it.seconds)} seconds
+${it.part === 'closing' ? 'This is the closing part: grade the questions he asks the interviewers. A short answer is normal here, so do not lower delivery only for being under 20 seconds.\n' : ''}Answer duration: ${Math.round(it.seconds)} seconds
 He asked the interviewer to repeat the question ${it.repeats} time(s). He looked at the question text ${it.peeks} time(s).
 
 <transcript>
@@ -781,6 +799,7 @@ function setPhase(p) {
   $('repeatBtn').disabled = !rec;
   $('doneBtn').disabled = !rec;
   $('peekBtn').disabled = !(p === 'asking' || rec) || !flow.cur;
+  $('skipBtn').textContent = p === 'present' ? '발표 끝' : '건너뛰기';
   $('skipBtn').disabled = !(p === 'asking' || rec || p === 'present');
   for (const t of [$('tileKen'), $('tileMaya')]) t.classList.toggle('listening', rec || p === 'thinking' || p === 'present');
   if (!rec) { $('tileMe').classList.remove('selfspeak'); $('meter').style.width = '0'; }
@@ -873,7 +892,7 @@ async function askQuestion(q) {
   setStatus(`${PEOPLE[q.by].name}이(가) 질문하는 중…`);
   await speak(q.by, q.text);
   if (flow.aborted) return null;
-  const it = { uid: Math.random().toString(36).slice(2), qid: q.id, part: q.part, by: q.by, text: q.text, follow: !!q.isFollow, parentText: q.parentText || '',
+  const it = { uid: Math.random().toString(36).slice(2), qid: q.id, part: q.part, by: q.by, text: q.text, follow: !!q.isFollow, hold: !!q.hold, parentText: q.parentText || '',
     seconds: 0, repeats: 0, peeks: 0, status: 'skipped', transcript: '', grade: null, error: '' };
   if (!flow.skip) {
     setPhase('recording');
@@ -920,7 +939,7 @@ function processItem(it) {
     persist(); refresh();
     return it.status === 'transcribed' ? it.transcript : null;
   })();
-  p.then(t => { if (t != null) gradeItem(it); });
+  p.then(t => { if (t != null && !it.hold) gradeItem(it); });
   return p;
 }
 async function gradeItem(it) {
@@ -938,17 +957,95 @@ function authProblem(which) {
   if (flow.running) banner(msg);
 }
 
-function presentation() {
+async function presentation() {
+  let deck = null;
+  try { deck = await idbGet('meta', 'deck') || null; } catch (e) {}
   return new Promise(resolve => {
     setPhase('present'); showQ('', false);
-    $('tileMe').classList.add('presenting');
-    let left = 600;
-    const draw = () => setStatus(`<div class="big">${fmt(left)}</div>발표 시간입니다. 실제로 발표해 보세요 (녹음·채점 안 함). 끝나면 "건너뛰기".`);
+    const stage = document.querySelector('.stage'), box = $('slideShare');
+    const t0 = performance.now();
+    let i = 0;
+    const secs = () => (performance.now() - t0) / 1000;
+    const showSlide = async () => { const url = await pageURL(i); box.innerHTML = url ? `<img src="${url}" alt="슬라이드 ${i + 1}">` : ''; };
+    const draw = () => { const sec = secs(); setStatus(`<span class="ptime ${sec > 600 ? 'overt' : ''}">${fmt(sec)}</span>${deck ? `슬라이드 ${i + 1}/${deck.n} · ` : ''}목표 10:00 · 녹음·채점 안 함 · 끝나면 "발표 끝"${deck ? '' : '<br>슬라이드를 보려면 설정 화면의 "발표 연습"에서 PDF를 먼저 불러오세요.'}`); };
+    const go = d => { if (!deck) return; const n = Math.max(0, Math.min(deck.n - 1, i + d)); if (n !== i) { i = n; showSlide(); draw(); } };
+    const onKey = e => { if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); } };
+    if (deck) {
+      stage.classList.add('sharing'); box.hidden = false; showSlide();
+      $('slidePrev').hidden = $('slideNext').hidden = false;
+      $('slidePrev').onclick = () => go(-1); $('slideNext').onclick = () => go(1);
+      box.onclick = e => { const r = box.getBoundingClientRect(); go(e.clientX - r.left < r.width / 2 ? -1 : 1); };
+      document.addEventListener('keydown', onKey);
+    } else $('tileMe').classList.add('presenting');
     draw();
-    const iv = setInterval(() => { left--; draw(); if (left <= 0) end(); }, 1000);
-    function end() { clearInterval(iv); flow.pres = null; $('tileMe').classList.remove('presenting'); setPhase('idle'); resolve(); }
+    const iv = setInterval(draw, 500); // counts up; only "발표 끝" stops it
+    function end() {
+      clearInterval(iv); flow.pres = null;
+      if (sess) sess.presSeconds = secs();
+      document.removeEventListener('keydown', onKey);
+      stage.classList.remove('sharing'); box.hidden = true; box.innerHTML = ''; box.onclick = null;
+      $('slidePrev').hidden = $('slideNext').hidden = true;
+      $('tileMe').classList.remove('presenting');
+      setPhase('idle'); persist(); resolve();
+    }
     flow.pres = { end };
   });
+}
+
+/* ---- closing: the candidate asks, the interviewers answer ---- */
+const REPLY_SCHEMA = { type: 'object', additionalProperties: false, required: ['has_question', 'answers'],
+  properties: { has_question: { type: 'boolean' },
+    answers: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['by', 'text'],
+      properties: { by: { type: 'string', enum: ['ken', 'maya'] }, text: { type: 'string' } } } } } };
+async function getReplies(transcript, log) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await claudeJSON({ model: cfg.replyModel, effort: 'low', maxTokens: 3000, signal: ctl.signal, schema: REPLY_SCHEMA,
+      system: `You play two interviewers at the end of a job interview on a video call. This is a practice tool: the candidate practices asking questions and listening to the answers in English.
+- Ken: ${PEOPLE.ken.role}. ${PEOPLE.ken.style}. He answers questions about the role, the team, the company, working in Tokyo, onboarding, the hiring process and conditions.
+- Maya: ${PEOPLE.maya.role}. ${PEOPLE.maya.style}. She answers questions about daily technical work, PEALD process development, tools, measurements and what skills matter.
+${CANDIDATE}
+The candidate was asked if he has questions. Below is the speech-recognition transcript of what he said (it may contain recognition errors).
+- If he asked one or more questions, set has_question to true and answer each one (at most 3 answers). Choose the interviewer who fits each question.
+- If he asked nothing (for example "No, thank you" or "That's all"), set has_question to false and answers to an empty array.
+Each answer: 2-3 short sentences in clear, natural spoken English, like a real interviewer. Answer in general, realistic terms. Do not invent specific numbers, names, customer names or confidential details; where a real interviewer would not know or could not say (exact salary, exact team size, internal plans), say so naturally, for example that HR will share the details. Do not evaluate his question or his English. Do not ask him a new question.`,
+      user: `${log.length ? 'Earlier in this closing part:\n' + log.map(x => `He asked: "${x.asked}"\n` + x.answers.map(a => `${PEOPLE[a.by].name} answered: "${a.text}"`).join('\n')).join('\n') + '\n\n' : ''}<transcript>\n${transcript}\n</transcript>` });
+    r.answers = (r.answers || []).filter(a => a && PEOPLE[a.by] && String(a.text || '').trim()).slice(0, 3);
+    if (r.has_question && !r.answers.length) r.has_question = false;
+    return r;
+  } catch (e) { return null; }
+  finally { clearTimeout(timer); }
+}
+function releaseHold(it) { if (it.hold) { it.hold = false; if (it.status === 'transcribed') gradeItem(it); } }
+function dropItem(it) { sess.items = sess.items.filter(x => x !== it); BLOBS.delete(it.uid); persist(); }
+async function closingBlock(q) {
+  const log = [];
+  let cur = q;
+  for (let round = 0; round < 4 && !flow.aborted; round++) {
+    const it = await askQuestion(cur);
+    if (!it || flow.aborted) return;
+    if (it.status !== 'stt') { if (round > 0) dropItem(it); return; } // skipped or silent: no more questions
+    setPhase('thinking'); showQ('', false);
+    setStatus('<span class="spin"></span> 면접관이 답을 준비하는 중…');
+    const t = await Promise.race([it._stt, sleep(25000).then(() => null)]);
+    if (flow.aborted) { releaseHold(it); return; }
+    if (!t) { releaseHold(it); return; }
+    const r = await getReplies(t, log);
+    if (flow.aborted) { releaseHold(it); return; }
+    if (!r) { releaseHold(it); await speak('ken', "Thank you for the question. Let me check and get back to you after the interview."); return; }
+    if (!r.has_question) { if (round > 0) dropItem(it); return; } // "No, that's all" in a later round is not an answer to grade
+    it.replies = r.answers; releaseHold(it); persist();
+    log.push({ asked: t, answers: r.answers });
+    r.answers.forEach(a => ttsPrefetch(a.by, a.text));
+    for (const a of r.answers) {
+      if (flow.aborted) return;
+      setPhase('idle'); setStatus(`${PEOPLE[a.by].name}이(가) 답하는 중…`); showQ(a.text, !cfg.hideText);
+      await speak(a.by, a.text);
+    }
+    showQ('', false);
+    cur = { id: 'closing-more-' + (round + 1), part: 'closing', by: 'ken', text: 'Do you have any other questions?', simple: 'Do you want to ask anything else?', hold: true };
+  }
 }
 
 const ACKS = ['Thank you.', 'I see.', 'Okay, thank you.', 'Alright.', 'Okay.'];
@@ -968,7 +1065,7 @@ async function run(steps) {
     if (s.t === 'say') { setPhase('idle'); showQ('', false); setStatus(''); await speak(s.by, s.text); continue; }
     if (s.t === 'present') { await presentation(); continue; }
     if (s.t === 'q') {
-      await questionBlock(s.q);
+      if (s.q.part === 'closing') await closingBlock(s.q); else await questionBlock(s.q);
       const nx = steps[i + 1];
       if (!flow.aborted && nx && nx.t === 'q') {
         setPhase('idle'); showQ('', false); setStatus('');
@@ -1105,7 +1202,7 @@ function renderResults(s) {
   shownSess = s;
   const d = new Date(s.started);
   $('resTitle').textContent = '면접 결과';
-  $('resSub').textContent = `${d.toLocaleString('ko-KR')} · ${({full:'전체',pre:'발표 전만',post:'발표 후만'})[s.mode] || ''} · 답변 ${s.items.length}개`;
+  $('resSub').textContent = `${d.toLocaleString('ko-KR')} · ${({full:'전체',pre:'발표 전만',post:'발표 후만'})[s.mode] || ''} · 답변 ${s.items.length}개${s.presSeconds ? ` · 발표 ${fmt(s.presSeconds)}` : ''}`;
   const graded = s.items.filter(i => i.grade);
   const avg = k => { const v = graded.map(i => i.grade.scores[k]).filter(x => x != null); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '–'; };
   const pending = s.items.filter(i => ['stt','transcribed','grading'].includes(i.status)).length;
@@ -1138,6 +1235,7 @@ function renderResults(s) {
       h += `</div>`; continue;
     }
     h += `<div class="said">${esc(it.transcript)}</div>`;
+    if (it.replies && it.replies.length) h += `<div class="replies"><b>면접관 답변</b>${it.replies.map(a => `<div><b>${esc(PEOPLE[a.by].name)}:</b> ${esc(a.text)}</div>`).join('')}</div>`;
     if (it.status === 'transcribed' || it.status === 'grading') { h += `<p class="hint"><span class="spin"></span> 채점 중…</p></div>`; continue; }
     if (it.status === 'grade-fail') { h += `<p class="msg err">채점 실패: ${esc(it.error)}</p><div class="row"><button class="btn small" data-regrade="${it.uid}">다시 채점</button></div></div>`; continue; }
     const g = it.grade;
@@ -1182,7 +1280,7 @@ $('histBtn').onclick = () => { renderHistory(); show('history'); };
 $('clearHist').onclick = () => { if (!confirm('저장된 면접 기록을 모두 지울까요?')) return; history = []; store.del(K.hist); renderHistory(); };
 
 /* ---------------- setup form ---------------- */
-const NUMS = ['perPerson','limit','followWait','rate'], TEXTS = ['mode','sttModel','claudeModel','followModel','voiceKen','voiceMaya','ttsEngine','ttsModel','aiKen','aiMaya'], BOOLS = ['followups','hideText','weakFirst'];
+const NUMS = ['perPerson','limit','followWait','rate'], TEXTS = ['mode','sttModel','claudeModel','followModel','replyModel','voiceKen','voiceMaya','ttsEngine','ttsModel','aiKen','aiMaya'], BOOLS = ['followups','hideText','weakFirst'];
 for (const id of ['aiKen', 'aiMaya']) $(id).innerHTML = AI_VOICES.map(v => `<option value="${v}">${v}${v === 'marin' || v === 'cedar' ? ' (최고 품질)' : ''}</option>`).join('');
 function syncEngineUI() {
   const ai = $('ttsEngine').value === 'openai';
@@ -1231,7 +1329,7 @@ $('testClaude').onclick = async () => {
   readSetup(); if (!secret.anthropicKey) { out('Anthropic 키를 먼저 입력하세요.'); return; }
   out('Claude 호출 중…');
   const lines = [];
-  for (const [label, model, effort] of [['채점 모델', cfg.claudeModel, 'medium'], ['꼬리 질문 모델', cfg.followModel, 'low']]) {
+  for (const [label, model, effort] of [['채점 모델', cfg.claudeModel, 'medium'], ['꼬리 질문 모델', cfg.followModel, 'low'], ['면접관 답변 모델', cfg.replyModel, 'low']]) {
     const t0 = performance.now();
     try {
       const r = await claudeJSON({ model, effort, maxTokens: 2000, system: 'Reply in JSON.', user: 'Ask one short interview question about plasma etching.', schema: FOLLOW_SCHEMA });
