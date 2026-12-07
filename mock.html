@@ -163,7 +163,14 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
 .self .meter{position:absolute;left:0;bottom:0;height:4px;background:#7f85f5;width:0;transition:width .1s}
 .self.presenting{width:46%}
 .share{background:#000;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0;cursor:pointer;order:-1}
-.share img{max-width:100%;max-height:100%;display:block}
+.share{flex-direction:column;cursor:auto}
+.shimg{flex:1 1 0;min-height:0;width:100%;position:relative;display:flex;align-items:center;justify-content:center;cursor:none;touch-action:none;user-select:none;-webkit-user-select:none}
+.shimg img{max-width:100%;max-height:100%;display:block;pointer-events:none}
+.laser{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#ff2b2b;box-shadow:0 0 0 2px rgba(255,255,255,.75),0 0 12px 5px rgba(255,43,43,.65);pointer-events:none;display:none;z-index:2}
+.pnotes{flex:0 0 auto;max-height:36%;overflow:auto;width:100%;background:#1c1c21;border-top:1px solid #444;color:#f0f0f4;padding:10px 14px;font-size:17px;line-height:1.5;white-space:pre-wrap;text-align:left}
+.pnotes .lbl{display:block;font-size:12px;color:#9a9aa8;margin-bottom:2px}
+.pnotes .none{color:#9a9aa8;font-size:14px}
+#dNote{min-height:110px;font-size:16px;line-height:1.5}
 .stage.sharing{grid-template-columns:1fr 170px;grid-template-rows:repeat(3,1fr)}
 .stage.sharing .share{grid-column:1;grid-row:1/4}
 .stage.sharing .tile{grid-column:2}
@@ -217,6 +224,7 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
   <div class="controls">
     <button class="cb" id="slidePrev" hidden>◀ 이전 장</button>
     <button class="cb" id="slideNext" hidden>다음 장 ▶</button>
+    <button class="cb" id="notesBtn" hidden>노트 보기</button>
     <button class="cb" id="peekBtn" disabled>글자 보기</button>
     <button class="cb" id="repeatBtn" disabled>Could you repeat that?</button>
     <button class="cb primary" id="doneBtn" disabled>답변 끝</button>
@@ -958,33 +966,59 @@ function authProblem(which) {
 }
 
 async function presentation() {
-  let deck = null;
-  try { deck = await idbGet('meta', 'deck') || null; } catch (e) {}
+  let deck = null, notes = [], prac = [];
+  try {
+    deck = await idbGet('meta', 'deck') || null;
+    if (deck) {
+      notes = await idbGet('meta', 'notes') || [];
+      for (let k = 0; k < deck.n; k++) prac[k] = await idbGet('prac', k) || null;
+    }
+  } catch (e) {}
   return new Promise(resolve => {
     setPhase('present'); showQ('', false);
-    const stage = document.querySelector('.stage'), box = $('slideShare');
+    const stage = document.querySelector('.stage'), box = $('slideShare'), nb = $('notesBtn');
     const t0 = performance.now();
-    let i = 0;
+    let i = 0, notesOn = false, hideT = 0;
+    try { notesOn = localStorage.getItem('mock-notes-on') === '1'; } catch (e) {}
     const secs = () => (performance.now() - t0) / 1000;
-    const showSlide = async () => { const url = await pageURL(i); box.innerHTML = url ? `<img src="${url}" alt="슬라이드 ${i + 1}">` : ''; };
+    let img, laser, shimg, pn;
+    const drawNotes = () => {
+      nb.textContent = notesOn ? '노트 숨기기' : '노트 보기';
+      pn.hidden = !notesOn; if (!notesOn) return;
+      const note = (notes[i] || '').trim(), v = prac[i] && prac[i].versions && prac[i].versions.length ? prac[i].versions[prac[i].versions.length - 1].text : '';
+      pn.innerHTML = note ? esc(note) : v ? `<span class="lbl">발표자 노트가 없어 저장한 "내 버전"을 보여 줍니다</span>${esc(v)}` : '<span class="none">이 장의 발표자 노트가 없습니다. "발표 연습" 화면에서 장마다 넣을 수 있습니다.</span>';
+      pn.scrollTop = 0;
+    };
+    const showSlide = async () => { const k = i, url = await pageURL(k); if (k !== i) return; if (url) img.src = url; else img.removeAttribute('src'); img.alt = '슬라이드 ' + (k + 1); drawNotes(); };
     const draw = () => { const sec = secs(); setStatus(`<span class="ptime ${sec > 600 ? 'overt' : ''}">${fmt(sec)}</span>${deck ? `슬라이드 ${i + 1}/${deck.n} · ` : ''}목표 10:00 · 녹음·채점 안 함 · 끝나면 "발표 끝"${deck ? '' : '<br>슬라이드를 보려면 설정 화면의 "발표 연습"에서 PDF를 먼저 불러오세요.'}`); };
     const go = d => { if (!deck) return; const n = Math.max(0, Math.min(deck.n - 1, i + d)); if (n !== i) { i = n; showSlide(); draw(); } };
     const onKey = e => { if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); } };
     if (deck) {
+      box.innerHTML = '<div class="shimg"><img alt=""><i class="laser"></i></div><div class="pnotes" hidden></div>';
+      shimg = box.firstChild; img = shimg.firstChild; laser = shimg.lastChild; pn = box.lastChild;
       stage.classList.add('sharing'); box.hidden = false; showSlide();
-      $('slidePrev').hidden = $('slideNext').hidden = false;
+      $('slidePrev').hidden = $('slideNext').hidden = nb.hidden = false;
       $('slidePrev').onclick = () => go(-1); $('slideNext').onclick = () => go(1);
-      box.onclick = e => { const r = box.getBoundingClientRect(); go(e.clientX - r.left < r.width / 2 ? -1 : 1); };
+      nb.onclick = () => { notesOn = !notesOn; try { localStorage.setItem('mock-notes-on', notesOn ? '1' : '0'); } catch (e) {} drawNotes(); };
+      // laser pointer: red dot follows the mouse (or a finger drag) on the slide
+      let moved = false, down = null;
+      const point = e => { const r = shimg.getBoundingClientRect(); laser.style.transform = `translate(${e.clientX - r.left}px,${e.clientY - r.top}px)`; laser.style.display = 'block'; clearTimeout(hideT); };
+      shimg.onpointerdown = e => { down = { x: e.clientX, y: e.clientY }; moved = false; point(e); };
+      shimg.onpointermove = e => { if (e.pointerType !== 'mouse' && !down) return; if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) moved = true; point(e); };
+      shimg.onpointerup = e => { down = null; if (e.pointerType !== 'mouse') hideT = setTimeout(() => { laser.style.display = 'none'; }, 1200); };
+      shimg.onpointercancel = () => { down = null; laser.style.display = 'none'; };
+      shimg.onpointerleave = e => { if (e.pointerType === 'mouse') laser.style.display = 'none'; };
+      shimg.onclick = e => { if (moved) { moved = false; return; } const r = shimg.getBoundingClientRect(); go(e.clientX - r.left < r.width / 2 ? -1 : 1); };
       document.addEventListener('keydown', onKey);
     } else $('tileMe').classList.add('presenting');
     draw();
     const iv = setInterval(draw, 500); // counts up; only "발표 끝" stops it
     function end() {
-      clearInterval(iv); flow.pres = null;
+      clearInterval(iv); clearTimeout(hideT); flow.pres = null;
       if (sess) sess.presSeconds = secs();
       document.removeEventListener('keydown', onKey);
-      stage.classList.remove('sharing'); box.hidden = true; box.innerHTML = ''; box.onclick = null;
-      $('slidePrev').hidden = $('slideNext').hidden = true;
+      stage.classList.remove('sharing'); box.hidden = true; box.innerHTML = '';
+      $('slidePrev').hidden = $('slideNext').hidden = nb.hidden = true;
       $('tileMe').classList.remove('presenting');
       setPhase('idle'); persist(); resolve();
     }
@@ -1405,7 +1439,7 @@ const idbGet = (s, k) => idb(s, 'readonly', st => st.get(k));
 const idbPut = (s, k, v) => idb(s, 'readwrite', st => st.put(v, k));
 const idbClear = s => idb(s, 'readwrite', st => st.clear());
 
-const D = { deck: null, i: 0, urls: [], prac: [], stream: null, rec: null, recT: 0, reh: null, view: 'slide', sel: {}, blobs: new Map(), verOpen: false, lastReh: null };
+const D = { deck: null, i: 0, urls: [], prac: [], stream: null, rec: null, recT: 0, reh: null, view: 'slide', sel: {}, blobs: new Map(), verOpen: false, noteOpen: true, notes: [], noteT: 0, lastReh: null };
 const TYPE_KO = { grammar: '문법', word: '단어', fact: '사실', slide: '슬라이드', filler: '군말·반복', asr: '받아쓰기 오류 추정' };
 const realChanges = r => (r && r.changes ? r.changes.filter(c => c.type !== 'asr').length : 0);
 function deckMsg(t, cls) { const m = $('deckMsg'); m.textContent = t || ''; m.hidden = !t; m.className = 'msg' + (cls ? ' ' + cls : ''); }
@@ -1416,6 +1450,7 @@ async function openDeck() {
   try {
     D.deck = await idbGet('meta', 'deck') || null;
     D.lastReh = await idbGet('meta', 'lastReh') || null;
+    D.notes = await idbGet('meta', 'notes') || [];
     D.prac = [];
     if (D.deck) for (let i = 0; i < D.deck.n; i++) D.prac[i] = await idbGet('prac', i) || { versions: [], attempts: [] };
   } catch (e) { deckMsg('브라우저 저장소(IndexedDB)를 열 수 없습니다: ' + e.message + ' (사생활 보호 모드에서는 안 될 수 있습니다)', 'err'); }
@@ -1555,6 +1590,7 @@ ${prev || '(none yet)'}
 ${a.transcript}
 </transcript>`;
 }
+async function saveNotes() { clearTimeout(D.noteT); try { await idbPut('meta', 'notes', Array.from(D.notes, x => x || '')); } catch (e) { deckMsg('노트 저장 실패: ' + e.message, 'err'); } }
 async function savePrac(i) { try { const p = D.prac[i]; p.attempts = p.attempts.slice(-30); await idbPut('prac', i, JSON.parse(JSON.stringify(p))); } catch (e) { deckMsg('저장 실패: ' + e.message, 'err'); } }
 let renderQ = 0;
 function deckRefresh() { if ($('deck').hidden) return; clearTimeout(renderQ); renderQ = setTimeout(() => { if (!D.rec) renderDeck(); }, 120); }
@@ -1662,6 +1698,7 @@ async function renderDeck() {
     h += `<div class="row nav"><button class="btn" id="dPrev" ${i === 0 || D.rec ? 'disabled' : ''}>◀</button><select id="dJump" ${D.rec ? 'disabled' : ''}>${Array.from({ length: n }, (_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k + 1} / ${n}${D.deck.short[k] ? ' (짧은 장)' : ''}</option>`).join('')}</select><button class="btn" id="dNext" ${i === n - 1 || D.rec ? 'disabled' : ''}>▶</button>
       <label class="meta">목표 <input type="number" id="dTarget" min="5" max="300" step="5" value="${D.deck.targets[i]}"> 초</label><span class="meta">전체 목표 합계 ${fmt(totalT)}</span></div>`;
   }
+  h += `<details class="card" id="myNote" ${D.noteOpen ? 'open' : ''}><summary>발표자 노트 · 스크립트 ${(D.notes[i] || '').trim() ? '' : '(비어 있음)'}</summary><textarea id="dNote" placeholder="이 장에서 말할 스크립트를 적거나 붙여 넣으세요. 자동 저장되고, 가상 면접의 발표 화면에서 &quot;노트 보기&quot;를 누르면 나옵니다.">${esc(D.notes[i] || '')}</textarea><p class="hint" style="margin:6px 0 0">이 브라우저에만 저장됩니다. 교정·채점에는 쓰이지 않습니다.</p></details>`;
   h += `<details class="card" id="myVer" ${D.verOpen ? 'open' : ''}><summary>내 버전 ${ver ? `(v${pr.versions.length} · ${esc(new Date(ver.date).toLocaleDateString('ko-KR'))})` : '(아직 없음)'}</summary>`;
   if (ver) {
     h += `<p style="margin:10px 0">${esc(ver.text)}</p><div class="row"><button class="btn small" id="verSpeak">▶ 읽기</button></div>`;
@@ -1684,6 +1721,8 @@ function bindDeck() {
   const j = $('dJump'); if (j) j.onchange = () => { D.i = +j.value; renderDeck(); };
   const t = $('dTarget'); if (t) t.onchange = async () => { const v = Math.max(5, Math.min(300, Math.round(+t.value || 0))); D.deck.targets[D.i] = v; await idbPut('meta', 'deck', D.deck); renderDeck(); };
   const mv = $('myVer'); if (mv) mv.ontoggle = () => { D.verOpen = mv.open; };
+  const mn = $('myNote'); if (mn) mn.ontoggle = () => { D.noteOpen = mn.open; };
+  const nt = $('dNote'); if (nt) { const k = D.i; nt.oninput = () => { D.notes[k] = nt.value; clearTimeout(D.noteT); D.noteT = setTimeout(saveNotes, 500); }; nt.onblur = saveNotes; }
   on('verSpeak', () => { const p = D.prac[D.i]; if (isSpeaking()) { stopSpeaking(); return; } speak('me', p.versions[p.versions.length - 1].text, 0.95); });
   on('dRec', toggleRec);
   on('rehNext', rehNext);
