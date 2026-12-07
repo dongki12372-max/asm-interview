@@ -642,7 +642,7 @@ Score each item from 0 to 5 (integers):
 - content: Does the answer fit the question? Does the conclusion come first? Does it contain concrete facts?
 - accuracy: Does anything contradict the fact sheet or claim more than the fact sheet supports (for example claiming work that someone else did)? Put each problem in fact_flags, in Korean, specifically: quote what he said and state what the fact sheet says. If something is simply not covered by the fact sheet, do not call it wrong; write it in fact_flags as "확인 필요: ..." and do not lower the score much for it.${hasFacts ? '' : '\n  NO FACT SHEET WAS PROVIDED: set accuracy to 0 and fact_flags to an empty array. This score will be ignored.'}
 - english: grammar, word choice, and whether sentences are finished. Do not penalize likely transcription errors.
-- delivery: length (30-60 seconds is ideal; under 20 seconds or over 90 seconds loses points), repeating the same words, too many "uh/um" fillers.
+- delivery: length compared with the ideal range given for THIS question (inside the range is good; a little outside is fine; under the "too short" or over the "too long" value loses points), repeating the same words, too many "uh/um" fillers. A short, complete answer to a simple question is good: never ask him to make such an answer longer.
 
 For the closing part (he is asked whether he has questions, or more questions, for the interviewers), the transcript contains HIS questions to them. There content means: are his questions appropriate, specific, and do they show interest in the role and team? Questions about salary or vacation as the first question are weak.
 
@@ -654,11 +654,14 @@ Writing rules:
 
 ${factBlock()}`;
 }
+// expected answer length per question: questions.js "len" field; follow-ups are short
+const LENS = { short: { min: 10, max: 30, lo: 6, hi: 45 }, normal: { min: 20, max: 60, lo: 12, hi: 90 }, long: { min: 40, max: 90, lo: 25, hi: 120 } };
+const idealFor = q => q.part === 'closing' ? null : LENS[q.isFollow ? 'short' : q.len] || LENS.normal;
 function gradeUser(it) {
   const p = PEOPLE[it.by];
   return `Interviewer: ${p.name} (${p.role})
 ${it.follow ? `This is a follow-up question. The main question was: "${it.parentText}"\n` : ''}Question: "${it.text}"
-${it.part === 'closing' ? 'This is the closing part: grade the questions he asks the interviewers. A short answer is normal here, so do not lower delivery only for being under 20 seconds.\n' : ''}Answer duration: ${Math.round(it.seconds)} seconds
+${it.part === 'closing' ? 'This is the closing part: grade the questions he asks the interviewers. A short answer is normal here, so do not lower delivery for being short.\n' : ''}${it.part !== 'closing' && it.ideal ? `Ideal answer length for this question: ${it.ideal.min}-${it.ideal.max} seconds (too short: under ${it.ideal.lo} s; too long: over ${it.ideal.hi} s)\n` : ''}Answer duration: ${Math.round(it.seconds)} seconds
 He asked the interviewer to repeat the question ${it.repeats} time(s). He looked at the question text ${it.peeks} time(s).
 
 <transcript>
@@ -850,7 +853,7 @@ function pickMime() {
   return list.find(m => MediaRecorder.isTypeSupported(m)) || '';
 }
 
-function recordAnswer(limitSec) {
+function recordAnswer(limitSec, ideal) {
   return new Promise(resolve => {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const chunks = [];
@@ -875,7 +878,7 @@ function recordAnswer(limitSec) {
       const loud = rms > th;
       $('tileMe').classList.toggle('selfspeak', loud);
       $('meter').style.width = Math.min(100, rms / 0.12 * 100) + '%';
-      setStatus(`<b>●</b> 녹음 중 ${fmt(active)} · 남은 시간 ${fmt(limitSec - active)}${voiced >= 3 && active - lastVoice > 2 ? ` · 조용함 ${Math.floor(active - lastVoice)}초 (5초면 종료)` : ''}`);
+      setStatus(`<b>●</b> 녹음 중 ${fmt(active)}${ideal ? ` · 권장 ${ideal.min}~${ideal.max}초` : ''} · 남은 시간 ${fmt(limitSec - active)}${voiced >= 3 && active - lastVoice > 2 ? ` · 조용함 ${Math.floor(active - lastVoice)}초 (5초면 종료)` : ''}`);
       if (voiced >= 3 && active - lastVoice >= 5) finish('silence');
       else if (active >= limitSec) finish('time');
     }, 100);
@@ -900,11 +903,11 @@ async function askQuestion(q) {
   setStatus(`${PEOPLE[q.by].name}이(가) 질문하는 중…`);
   await speak(q.by, q.text);
   if (flow.aborted) return null;
-  const it = { uid: Math.random().toString(36).slice(2), qid: q.id, part: q.part, by: q.by, text: q.text, follow: !!q.isFollow, hold: !!q.hold, parentText: q.parentText || '',
+  const it = { uid: Math.random().toString(36).slice(2), qid: q.id, part: q.part, by: q.by, text: q.text, follow: !!q.isFollow, hold: !!q.hold, parentText: q.parentText || '', ideal: idealFor(q),
     seconds: 0, repeats: 0, peeks: 0, status: 'skipped', transcript: '', grade: null, error: '' };
   if (!flow.skip) {
     setPhase('recording');
-    const rec = await recordAnswer(Math.max(15, +cfg.limit || 90));
+    const rec = await recordAnswer(Math.max(15, +cfg.limit || 90), it.ideal);
     it.seconds = rec.seconds; it.endReason = rec.reason;
     if (rec.reason !== 'skip') {
       if (!rec.spoke || rec.seconds < 1.5) { it.status = 'no-answer'; }
@@ -1259,7 +1262,7 @@ function renderResults(s) {
   for (const it of s.items) {
     const p = PEOPLE[it.by];
     h += `<div class="card item" id="it-${it.uid}"><div class="who">${esc(p.name)} · ${esc(p.role)}${it.follow ? '<span class="tag fu">꼬리 질문</span>' : ''}<span class="tag">${esc(it.qid)}</span></div><h3>${esc(it.text)}</h3>`;
-    h += `<div class="meta">답변 ${fmt(it.seconds)}${it.repeats ? ` · 다시 듣기 ${it.repeats}회` : ''}${it.peeks ? ` · 글자 보기 ${it.peeks}회` : ''}${it.endReason === 'time' ? ' · 제한 시간 종료' : it.endReason === 'silence' ? ' · 침묵으로 종료' : ''}</div>`;
+    h += `<div class="meta">답변 ${fmt(it.seconds)}${it.ideal ? ` (권장 ${it.ideal.min}~${it.ideal.max}초)` : ''}${it.repeats ? ` · 다시 듣기 ${it.repeats}회` : ''}${it.peeks ? ` · 글자 보기 ${it.peeks}회` : ''}${it.endReason === 'time' ? ' · 제한 시간 종료' : it.endReason === 'silence' ? ' · 침묵으로 종료' : ''}</div>`;
     if (it.status === 'skipped') { h += `<p class="hint">건너뜀</p></div>`; continue; }
     if (it.status === 'no-answer') { h += `<p class="hint">답변이 녹음되지 않았습니다(소리가 거의 없음).</p></div>`; continue; }
     if (it.status === 'stt') { h += `<p class="hint"><span class="spin"></span> 받아쓰는 중…</p></div>`; continue; }
