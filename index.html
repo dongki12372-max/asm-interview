@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASM 면접 연습</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm study tool, clear and quiet
+   IDEA: a stack of interview cue cards
+   PICTURE: the current card itself, large, with play controls
+   COLOUR and TYPE: cobalt strip, white cards, pale zones; Space Grotesk + Inter
+   LAYOUT: title strip, settings row, card list */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ff,#0a0d18);--card:light-dark(#fff,#121829);--ink:light-dark(#0b0f1c,#e8ecf8);--mut:light-dark(#566079,#97a1bb);--blue:#1240e0;--line:light-dark(#d6ddf3,#26304a);--soft:light-dark(#f5f7ff,#0f1424)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.strip{background:var(--blue);color:#fff;padding:22px max(5vw,16px) 20px}
+.strip h1{font:600 clamp(26px,4vw,38px)/1.05 "Space Grotesk",sans-serif;margin:0;text-wrap:balance}
+.strip p{margin:6px 0 0;opacity:.85;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px max(5vw,16px);background:var(--soft);border-bottom:1px solid var(--line)}
+.bar label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.bar select{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 8px;max-width:220px;font-size:16px}
+.bar input[type=range]{width:120px;accent-color:var(--blue)}
+.tog{display:flex;align-items:center;gap:8px;font-size:14px}
+.tog input{width:20px;height:20px;accent-color:var(--blue)}
+</style>
+<header class="strip">
+  <h1>ASM PEALD 영어 면접 연습</h1>
+  <p>질문을 듣고 먼저 말해 본 뒤 답을 펼쳐 확인하세요.</p>
+</header>
+<div class="bar">
+  <label>목소리 <select id="voice"></select></label>
+  <label>속도 <input id="rate" type="range" min="0.6" max="1.2" step="0.05" value="0.85"> <b id="rateV">0.85×</b></label>
+  <label class="tog"><input id="hide" type="checkbox" checked> 답 가리기</label>
+  <button class="btn main" id="all">▶ 전체 듣기</button>
+  <button class="btn" id="stop">■ 정지</button>
+</div>
+<style>
+main{max-width:860px;margin:0 auto;padding:24px max(5vw,16px) 48px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card.on{outline:3px solid var(--blue);outline-offset:-1px}
+.q{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.q h2{font:600 19px/1.3 "Space Grotesk",sans-serif;margin:0;flex:1 1 260px}
+.q h2 small{display:block;font:500 13px Inter,sans-serif;color:var(--mut);margin-bottom:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:500;font-size:15px}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn.main{background:var(--blue);color:#fff;border-color:var(--blue)}
+.ans{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.ans p{margin:0 0 6px;font-size:17px}
+.ans p.on{background:light-dark(#dfe7ff,#1b2850);border-radius:6px}
+.hidden .ans{display:none}
+.note{color:var(--mut);font-size:13px;text-align:center}
+</style>
+<main id="list"></main>
+<p class="note">재생은 기기에 설치된 영어 음성을 사용합니다. 목소리가 어색하면 다른 목소리를 골라 보세요.</p>
+<script>
+{
+const QA=[
+ {t:"1. Self-introduction",q:"Please introduce yourself.",a:["Hi, I'm Dongki Lee.","I graduated from Chungnam National University in Daejeon, Korea, with a master's degree in physics.","My research was on plasma physics, especially atomic layer etching.","Thank you for giving me the opportunity to interview today."]},
+ {t:"2. Why ASM? Why PEALD?",q:"Why did you apply to ASM, and why PEALD?",a:["ASM is the leader in ALD technology.","During my master's, I worked on ALE. ALE and ALD are very similar, because both use self-limiting surface reactions.","Also, when my results were different from what I expected, I found the cause and fixed it.","I think this experience fits well with PEALD process development."]},
+ {t:"3. Etching to deposition",q:"Your background is in etching. Why do you want to move to deposition?",a:["ALD is becoming more important, because 3D devices need very thin and uniform films.","I want to work on this key technology.","Also, my ALE process had a deposition step, a thin fluorocarbon film, so I already have experience controlling film thickness."]},
+ {t:"4. Why Japan?",q:"Why Japan? Why Tokyo and not ASM Korea?",a:["I applied for the job itself, PEALD process development.","This team in Tokyo works directly on that, and that's what I want to do.","Also, I want to grow in a global environment."]},
+ {t:"5. ASM products",q:"What do you know about ASM's products?",a:["ASM's main technologies are ALD, epitaxy, PECVD, and vertical furnaces.","ASM has both thermal ALD and PEALD tools. The main PEALD tool is Eagle XP8.","PEALD is important because it can make films at low temperature."]},
+ {t:"6. Five years",q:"Where do you see yourself in five years?",a:["In five years, I want to be an engineer who can lead a PEALD process project.","And I want to understand both the process and the equipment well."]}
+];
+const S=window.speechSynthesis,$=id=>document.getElementById(id);
+const list=$('list'),vSel=$('voice'),rate=$('rate'),hide=$('hide');
+let voices=[],queue=[],playing=false;
+const get=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+rate.value=get('asm-rate','0.85');$('rateV').textContent=rate.value+'×';
+hide.checked=get('asm-hide','1')==='1';
+list.innerHTML=QA.map((x,i)=>`<article class="card" id="c${i}"><div class="q"><h2><small>${x.t}</small>${x.q}</h2><div class="row"><button class="btn main" data-q="${i}">▶ 질문</button><button class="btn" data-a="${i}">▶ 답</button><button class="btn" data-s="${i}">답 보기</button></div></div><div class="ans">${x.a.map((s,j)=>`<p id="p${i}_${j}">${s}</p>`).join('')}</div></article>`).join('');
+const cards=[...list.children];
+const applyHide=()=>cards.forEach(c=>{c.classList.toggle('hidden',hide.checked);c.querySelector('[data-s]').textContent=hide.checked?'답 보기':'답 숨기기'});
+applyHide();
+function loadVoices(){
+  voices=(S?S.getVoices():[]).filter(v=>/^en/i.test(v.lang));
+  const saved=get('asm-voice','');
+  vSel.innerHTML=voices.length?voices.map((v,i)=>`<option value="${i}">${v.name.replace(/[<>&]/g,'')} (${v.lang})</option>`).join(''):'<option>기본 영어 음성</option>';
+  const k=voices.findIndex(v=>v.name===saved);
+  const d=voices.findIndex(v=>/en-US/i.test(v.lang)&&/natural|google|samantha|aria|jenny/i.test(v.name));
+  vSel.value=String(k>=0?k:d>=0?d:0);
+}
+if(S){loadVoices();S.onvoiceschanged=loadVoices}
+function mark(id){document.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));if(id){const e=$(id);if(e){e.classList.add('on');if(e.tagName==='ARTICLE')e.scrollIntoView({block:'nearest',behavior:'smooth'})}}}
+function stop(){queue=[];playing=false;if(S)S.cancel();mark(null)}
+function next(){
+  if(!queue.length){playing=false;mark(null);return}
+  const it=queue.shift();
+  if(it.pause){setTimeout(()=>playing&&next(),it.pause);return}
+  if(it.show!==undefined){cards[it.show].classList.remove('hidden');mark('c'+it.show);next();return}
+  const u=new SpeechSynthesisUtterance(it.text);
+  const v=voices[+vSel.value];if(v){u.voice=v;u.lang=v.lang}else u.lang='en-US';
+  u.rate=+rate.value;
+  if(it.mark){mark(it.mark)}
+  u.onend=()=>playing&&next();u.onerror=()=>playing&&next();
+  S.speak(u);
+}
+function play(items){if(!S){alertBox();return}stop();queue=items;playing=true;next()}
+function alertBox(){list.insertAdjacentHTML('afterbegin','<p class="note">이 브라우저는 음성 읽기를 지원하지 않아요. Chrome·Safari·Edge에서 열어 주세요.</p>')}
+const ansItems=i=>QA[i].a.map((s,j)=>({text:s,mark:'p'+i+'_'+j}));
+list.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.q)play([{text:QA[+b.dataset.q].q,mark:'c'+b.dataset.q}]);
+  if(b.dataset.a){const i=+b.dataset.a;cards[i].classList.remove('hidden');play(ansItems(i))}
+  if(b.dataset.s){const c=cards[+b.dataset.s];c.classList.toggle('hidden');b.textContent=c.classList.contains('hidden')?'답 보기':'답 숨기기'}
+});
+$('all').addEventListener('click',()=>{
+  const items=[];QA.forEach((x,i)=>{items.push({text:x.q,mark:'c'+i},{pause:hide.checked?6000:800},{show:i},...ansItems(i),{pause:1200})});
+  if(hide.checked)applyHide();play(items);
+});
+$('stop').addEventListener('click',stop);
+rate.addEventListener('input',()=>{$('rateV').textContent=rate.value+'×';put('asm-rate',rate.value)});
+vSel.addEventListener('change',()=>{const v=voices[+vSel.value];if(v)put('asm-voice',v.name)});
+hide.addEventListener('change',()=>{put('asm-hide',hide.checked?'1':'0');applyHide()});
+}
+</script>
+</body>
+</html>
