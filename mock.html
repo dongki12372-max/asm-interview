@@ -88,7 +88,7 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
     <h2>면접관 목소리</h2>
     <div class="grid">
       <label class="f">음성 엔진
-        <select id="ttsEngine"><option value="openai">OpenAI AI 음성 (자연스러움, 추천)</option><option value="device">기기 음성 (무료, 품질은 기기마다 다름)</option></select></label>
+        <select id="ttsEngine"><option value="device">브라우저 음성 (Google 음성 우선, 무료)</option><option value="openai">OpenAI AI 음성 (유료)</option></select></label>
       <label class="f">말 속도 <input type="number" id="rate" min="0.6" max="1.3" step="0.05"></label>
     </div>
     <div class="grid ai-only" style="margin-top:12px">
@@ -105,7 +105,7 @@ video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);bac
         <span class="keyrow"><select id="voiceMaya"></select><button class="btn small" data-try="maya">▶</button></span></label>
     </div>
     <p class="hint ai-only">AI 음성은 OpenAI가 합성한 목소리입니다(실제 사람 아님). OpenAI 키로 문장마다 음성을 만들기 때문에 사용량만큼 요금이 조금 들고, 다음 문장을 미리 만들어 둬서 대기는 짧습니다. 실패하면 자동으로 기기 음성으로 바뀝니다. OpenAI가 추천하는 최고 품질 음성은 marin, cedar입니다. 모델 gpt-4o-mini-tts는 OpenAI 문서상 2027-01-06 종료 예정입니다.</p>
-    <p class="hint dev-only">기기에 있는 영어 음성만 나옵니다. "자동 선택"은 로봇 같은 장난감 음성(Fred 등)을 빼고 Google·Siri·Natural 계열을 우선 고릅니다.</p>
+    <p class="hint dev-only">"자동 선택"은 Ken에 Google UK English Male, Maya에 Google US English를 먼저 고릅니다(PC Chrome에 있음). 없으면 Daniel, Samantha, Karen 같은 시스템 음성을 씁니다. Fred, Albert 같은 로봇·효과음 음성은 목록에서 뺐습니다. 긴 말은 문장 단위로 나눠 읽습니다.</p>
   </div>
 
   <div class="card">
@@ -322,8 +322,11 @@ const store = {
 const K = { cfg: 'mock-cfg', openai: 'mock-openai-key', anthropic: 'mock-anthropic-key', facts: 'mock-facts', hist: 'mock-history' };
 const DEF = { mode: 'full', perPerson: 5, limit: 90, followWait: 2, followups: true, hideText: true, weakFirst: true,
   sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', voiceKen: '', voiceMaya: '', rate: 0.95,
-  ttsEngine: 'openai', ttsModel: 'gpt-4o-mini-tts', aiKen: 'cedar', aiMaya: 'marin' };
+  ttsEngine: 'device', ttsModel: 'gpt-4o-mini-tts', aiKen: 'cedar', aiMaya: 'marin', v: 2 };
 let cfg = Object.assign({}, DEF, store.get(K.cfg, {}));
+if ((store.get(K.cfg, {}).v || 0) < 2) { // one-time: move to the new default voices (Google first)
+  cfg.ttsEngine = 'device'; cfg.voiceKen = ''; cfg.voiceMaya = ''; cfg.v = 2; store.set(K.cfg, cfg);
+}
 const secret = { openaiKey: store.get(K.openai, ''), anthropicKey: store.get(K.anthropic, ''), facts: store.get(K.facts, '') };
 
 /* ---------------- people ---------------- */
@@ -344,21 +347,23 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-go]'
 const S = window.speechSynthesis;
 let voices = [];
 const KEEP = new Set();
-const MALE = /\b(daniel|alex|aaron|arthur|oliver|gordon|rishi|tom|guy|david|mark|christopher|eric|andrew|brian|ryan|roger|george|james|evan|nathan|steffan|male)\b/i;
-const FEMALE = /\b(samantha|karen|moira|tessa|victoria|serena|kate|susan|allison|ava|zoe|nicky|aria|jenny|zira|emma|michelle|sonia|libby|natasha|hazel|female|google us english)\b/i;
-// macOS novelty / low-quality voices that sound robotic
-const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|kathy|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)\b/i;
+// Robotic / sound-effect voices: never offered
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|junior|kathy|organ|superstar|trinoids|whisper|wobble|zarvox|fred|ralph|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley|pipe organ)\b/i;
+// Preference order per interviewer. Google voices first, then good system voices.
+const PREF = {
+  ken: [/^Google UK English Male$/i, /^Daniel\b/i, /^Microsoft (Ryan|Guy|Andrew|Brian|Christopher|Eric)\b.*Online/i, /^(Aaron|Arthur|Oliver|Evan|Nathan|Tom|Alex|Gordon|Rishi)\b/i, /^Microsoft (David|Mark|George|James)\b/i, /^Google US English$/i, /^Google UK English Female$/i],
+  maya: [/^Google US English$/i, /^Samantha\b/i, /^Karen\b/i, /^Google UK English Female$/i, /^Microsoft (Aria|Jenny|Ava|Emma|Michelle|Sonia|Libby)\b.*Online/i, /^(Ava|Allison|Zoe|Susan|Moira|Tessa|Serena|Kate|Victoria|Nicky)\b/i, /^Microsoft (Zira|Hazel|Susan)\b/i, /^Google UK English Male$/i]
+};
+const better = v => (/enhanced|premium|natural|neural/i.test(v.name) ? 0 : 1);
 function voiceScore(v) {
   let s = 0;
-  if (NOVELTY.test(v.name)) s -= 100;
-  if (/natural|neural|premium|enhanced|siri/i.test(v.name)) s += 30;
-  if (/google/i.test(v.name)) s += 20;
-  if (/microsoft/i.test(v.name) && /online/i.test(v.name)) s += 25;
-  if (/\b(samantha|daniel|karen|aria|jenny|guy|ava|zoe|evan|nathan|moira|serena|allison)\b/i.test(v.name)) s += 8;
+  if (/google/i.test(v.name)) s += 40;
+  if (/natural|neural|premium|enhanced|siri/i.test(v.name)) s += 20;
+  if (PREF.ken.concat(PREF.maya).some(r => r.test(v.name))) s += 10;
   return s - rankLang(v) * 3;
 }
 function loadVoices() {
-  voices = (S ? S.getVoices() : []).filter(v => /^en[-_]/i.test(v.lang) || /^en$/i.test(v.lang));
+  voices = (S ? S.getVoices() : []).filter(v => (/^en[-_]/i.test(v.lang) || /^en$/i.test(v.lang)) && !NOVELTY.test(v.name));
   voices.sort((a, b) => voiceScore(b) - voiceScore(a));
   for (const [sel, key] of [['voiceKen','voiceKen'],['voiceMaya','voiceMaya']]) {
     const el = $(sel);
@@ -367,14 +372,22 @@ function loadVoices() {
   }
 }
 function rankLang(v) { return /en[-_]US/i.test(v.lang) ? 0 : /en[-_]GB/i.test(v.lang) ? 1 : 2; }
+function pickPref(who, not) {
+  for (const re of PREF[who]) {
+    const c = voices.filter(v => re.test(v.name) && v !== not).sort((x, y) => better(x) - better(y) || rankLang(x) - rankLang(y));
+    if (c.length) return c[0];
+  }
+  return voices.find(v => v !== not) || voices[0] || null;
+}
 function autoVoices() {
-  const m = voices.find(v => MALE.test(v.name)) || voices[0];
-  const f = voices.find(v => FEMALE.test(v.name) && v !== m) || voices.find(v => v !== m) || m;
-  return { ken: m, maya: f };
+  const named = n => voices.find(v => v.name === n) || null;
+  const kenSet = named(cfg.voiceKen), mayaSet = named(cfg.voiceMaya);
+  const ken = kenSet || pickPref('ken', mayaSet);
+  const maya = mayaSet || pickPref('maya', ken);
+  return { ken, maya };
 }
 function voiceFor(who) {
-  const name = who === 'ken' ? cfg.voiceKen : cfg.voiceMaya;
-  return voices.find(v => v.name === name) || autoVoices()[who] || null;
+  return autoVoices()[who === 'maya' ? 'maya' : 'ken'] || null;
 }
 if (S) { loadVoices(); S.onvoiceschanged = loadVoices; }
 
@@ -459,24 +472,45 @@ function playURL(who, url, text, rateMul) {
     });
   });
 }
+// Chrome's Google voices stop in the middle of long utterances, so speak one sentence at a time.
+function splitSentences(text) {
+  const out = [];
+  for (const sn of String(text).replace(/([.!?]["')\]]*)\s+/g, '$1\u0001').split('\u0001')) {
+    let t = sn.trim(); if (!t) continue;
+    while (t.length > 200) { // very long sentence: break at a comma or space
+      let k = t.lastIndexOf(', ', 200); if (k < 60) k = t.lastIndexOf(' ', 200); if (k < 1) break;
+      out.push(t.slice(0, k + 1).trim()); t = t.slice(k + 1).trim();
+    }
+    out.push(t);
+  }
+  return out;
+}
 function speakDevice(who, text, rateMul = 1) {
   return new Promise(resolve => {
     if (!S || !text) { resolve(); return; }
-    const u = new SpeechSynthesisUtterance(text);
+    const parts = splitSentences(text);
     const v = voiceFor(who);
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
-    u.rate = Math.min(1.6, Math.max(0.5, (+cfg.rate || 0.95) * rateMul));
     const other = voiceFor(who === 'ken' ? 'maya' : 'ken');
-    u.pitch = (who !== 'me' && v === other) ? (who === 'ken' ? 0.8 : 1.25) : 1;
-    let done = false;
-    const words = text.split(/\s+/).length;
-    const fin = () => { if (done) return; done = true; clearTimeout(t); KEEP.delete(u); setTalking(who, false); resolve(); };
-    const t = setTimeout(fin, 5000 + words * 750 / u.rate);
-    u.onend = fin; u.onerror = fin;
-    KEEP.add(u);
+    const rate = Math.min(1.6, Math.max(0.5, (+cfg.rate || 0.95) * rateMul));
+    const pitch = (who !== 'me' && v && v === other) ? (who === 'ken' ? 0.8 : 1.25) : 1;
+    let stopped = false, timer = 0, cur = null;
+    const finish = () => { if (stopped) return; stopped = true; clearTimeout(timer); if (cur) KEEP.delete(cur); setTalking(who, false); resolve(); };
+    const next = i => {
+      if (stopped) return;
+      if (i >= parts.length) { finish(); return; }
+      const u = new SpeechSynthesisUtterance(parts[i]); cur = u;
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+      u.rate = rate; u.pitch = pitch;
+      let done = false;
+      const step = () => { if (done || stopped) return; done = true; clearTimeout(timer); KEEP.delete(u); next(i + 1); };
+      timer = setTimeout(step, 4000 + parts[i].split(/\s+/).length * 750 / rate);
+      u.onend = step; u.onerror = step;
+      KEEP.add(u);
+      S.speak(u);
+    };
     setTalking(who, true);
-    S.speak(u);
-    flow.cancelSpeech = () => { S.cancel(); fin(); };
+    flow.cancelSpeech = () => { const was = stopped; finish(); if (!was) S.cancel(); };
+    next(0);
   });
 }
 
