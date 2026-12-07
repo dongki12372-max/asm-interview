@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASM 가상 면접</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef2ff,#0a0d18);--card:light-dark(#fff,#121829);--ink:light-dark(#0b0f1c,#e8ecf8);--mut:light-dark(#566079,#97a1bb);--blue:#1240e0;--line:light-dark(#d6ddf3,#26304a);--soft:light-dark(#f5f7ff,#0f1424);--warn:light-dark(#8a4b00,#ffc46b);--warnbg:light-dark(#fff4e0,#2a1f0c);--bad:#c62828;--ok:#1b7f3b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.strip{background:var(--blue);color:#fff;padding:22px max(5vw,16px) 20px}
+.strip h1{font:600 clamp(24px,4vw,36px)/1.1 "Space Grotesk",sans-serif;margin:0}
+.strip p{margin:6px 0 0;opacity:.88;font-size:15px}
+.strip a{color:#fff}
+.wrap{max-width:900px;margin:0 auto;padding:20px max(4vw,14px) 60px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card h2{font:600 18px/1.3 "Space Grotesk",sans-serif;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 18px}
+.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.f input[type=text],.f input[type=password],.f input[type=number],.f select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);padding:9px 10px;font-size:16px;width:100%}
+textarea{min-height:160px;resize:vertical;font-size:14px;line-height:1.45}
+.keyrow{display:flex;gap:6px}
+.tog{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+.tog input{width:20px;height:20px;accent-color:var(--blue)}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:500;font-size:15px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.btn.main{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn.small{min-height:36px;font-size:14px;padding:0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.msg{padding:10px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-size:14px;margin:0}
+.msg.err{background:light-dark(#fde8e8,#2d1010);color:light-dark(#a01818,#ff9d9d)}
+.msg.okm{background:light-dark(#e6f6ea,#0f2a18);color:light-dark(#1b6b34,#8fe0a8)}
+.out{font-size:14px;white-space:pre-wrap;margin:8px 0 0;color:var(--mut)}
+video.prev{width:200px;max-width:100%;border-radius:8px;transform:scaleX(-1);background:#000;display:block;margin-top:8px}
+.big{min-height:56px;font-size:18px;padding:0 28px}
+</style>
+</head>
+<body>
+
+<!-- ======================= SETUP ======================= -->
+<section id="setup">
+<header class="strip">
+  <h1>ASM 가상 영어 면접</h1>
+  <p>Ken과 Maya가 Teams 화면에서 영어로 질문합니다. 말로 답하면 받아쓰고 채점합니다. · <a href="index.html">답변 연습 페이지로</a></p>
+</header>
+<div class="wrap">
+  <p class="msg err" id="setupErr" hidden></p>
+
+  <div class="card">
+    <h2>무엇을 연습할까요?</h2>
+    <div class="row">
+      <button class="btn main big" id="startBtn">▶ 가상 면접</button>
+      <button class="btn main big" id="deckBtn">🖥 발표 연습</button>
+      <button class="btn" id="histBtn">면접 기록 보기</button>
+    </div>
+    <p class="hint" id="factHint"></p>
+    <p class="hint">휴대폰은 세로로 두고, 이어폰을 쓰면 면접관 목소리가 더 잘 들립니다. 카메라는 화면에만 보이고 녹화·전송하지 않습니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>면접 옵션</h2>
+    <div class="grid">
+      <label class="f">모드
+        <select id="mode"><option value="full">전체 (발표 포함)</option><option value="pre">발표 전만</option><option value="post">발표 후만</option></select></label>
+      <label class="f">면접관당 질문 수 (3~8)
+        <input type="number" id="perPerson" min="3" max="8" step="1"></label>
+      <label class="f">답변 제한 시간 (초)
+        <input type="number" id="limit" min="30" max="300" step="10"></label>
+      <label class="f">꼬리 질문 대기 시간 (초)
+        <input type="number" id="followWait" min="1" max="15" step="1"></label>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <label class="tog"><input type="checkbox" id="followups"> 꼬리 질문</label>
+      <label class="tog"><input type="checkbox" id="hideText"> 질문 글자 숨기기 (듣기만)</label>
+      <label class="tog"><input type="checkbox" id="weakFirst"> 약한 질문 우선 출제</label>
+    </div>
+    <p class="hint">꼬리 질문은 답을 받아쓴 뒤 Claude에게 요청합니다. 대기 시간 안에 답이 안 오면 꼬리 질문 없이 넘어갑니다(지시서 기본값 2초). 아래 "Claude 호출 테스트"로 실제 응답 시간을 확인해 보세요.</p>
+  </div>
+
+  <div class="card">
+    <h2>면접관 목소리</h2>
+    <div class="grid">
+      <label class="f">Ken (Hiring Manager)
+        <span class="keyrow"><select id="voiceKen"></select><button class="btn small" data-try="ken">▶</button></span></label>
+      <label class="f">Maya (Senior Process Engineer)
+        <span class="keyrow"><select id="voiceMaya"></select><button class="btn small" data-try="maya">▶</button></span></label>
+      <label class="f">말 속도 <input type="number" id="rate" min="0.6" max="1.3" step="0.05"></label>
+    </div>
+    <p class="hint">기기에 있는 영어 음성만 나옵니다. 두 사람이 같은 음성이면 높낮이로 구분합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>API 키와 모델</h2>
+    <div class="grid">
+      <label class="f">OpenAI API 키 (받아쓰기)
+        <span class="keyrow"><input type="password" id="openaiKey" autocomplete="off" spellcheck="false" placeholder="sk-..."><button class="btn small" data-clear="openaiKey">지우기</button></span></label>
+      <label class="f">Anthropic API 키 (채점·꼬리 질문)
+        <span class="keyrow"><input type="password" id="anthropicKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."><button class="btn small" data-clear="anthropicKey">지우기</button></span></label>
+      <label class="f">받아쓰기 모델 <input type="text" id="sttModel" spellcheck="false"></label>
+      <label class="f">채점 모델 <input type="text" id="claudeModel" spellcheck="false"></label>
+      <label class="f">꼬리 질문 모델 <input type="text" id="followModel" spellcheck="false"></label>
+    </div>
+    <p class="hint">키는 이 브라우저의 localStorage에만 저장되고, OpenAI·Anthropic 서버로만 직접 전송됩니다. 공용 기기에서는 쓰고 나서 지우세요.<br>
+    받아쓰기 기본값은 whisper-1입니다(OpenAI 문서상 2027-02-26 종료 예정, 권장 후속 모델은 gpt-transcribe). Claude 기본값은 claude-opus-5-5.</p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="testKeys">키 확인</button>
+      <button class="btn" id="testClaude">Claude 호출 테스트</button>
+      <button class="btn" id="testMic">마이크 테스트 (3초 녹음 → 받아쓰기)</button>
+      <button class="btn" id="testCam">카메라 테스트</button>
+    </div>
+    <p class="out" id="testOut"></p>
+    <video class="prev" id="camPrev" playsinline muted autoplay hidden></video>
+  </div>
+
+  <div class="card">
+    <h2>My fact sheet</h2>
+    <textarea id="facts" placeholder="factsheet.md 내용을 붙여 넣으세요. 이 브라우저에만 저장되고 저장소에는 올라가지 않습니다."></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn small" data-clear="facts">지우기</button><span class="hint" id="factCount"></span></div>
+    <p class="hint">채점과 꼬리 질문 프롬프트에 들어갑니다. 비어 있으면 사실 관계(accuracy) 채점은 건너뜁니다.</p>
+  </div>
+</div>
+</section>
+
+<!-- ======================= ROOM (Teams-like) ======================= -->
+<style>
+#room{position:fixed;inset:0;background:#1f1f22;color:#f3f3f3;display:grid;grid-template-rows:auto 1fr auto auto;font-family:"Segoe UI",Inter,system-ui,sans-serif;z-index:5}
+.top{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#2b2b30;font-size:14px;padding-top:max(8px,env(safe-area-inset-top))}
+.top .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.top .part{background:#3d3e66;color:#d9dbff;border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap}
+.top .clock{font-variant-numeric:tabular-nums;color:#bbb}
+.stage{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;min-height:0}
+.tile{position:relative;border-radius:10px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#4a5368,#2a2f3c);display:flex;align-items:flex-end;justify-content:center;min-height:0;transition:box-shadow .15s}
+.tile.maya{background:radial-gradient(120% 90% at 50% 20%,#5a5064,#2f2a38)}
+.tile svg{height:88%;width:auto;max-width:100%;display:block}
+.tile.talking,.tile.selfspeak{box-shadow:inset 0 0 0 3px #7f85f5}
+.name{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.55);border-radius:6px;padding:3px 8px;font-size:13px;display:flex;gap:6px;align-items:center}
+.name i{width:8px;height:8px;border-radius:50%;background:#888;display:inline-block}
+.talking .name i,.selfspeak .name i{background:#7f85f5}
+.self{position:absolute;right:16px;bottom:16px;width:22%;aspect-ratio:4/3;background:#111;border-radius:10px;border:1px solid #444;z-index:2;display:flex;align-items:center;justify-content:center}
+.self video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.self .initials{width:56px;height:56px;border-radius:50%;background:#6264a7;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:20px}
+.self .meter{position:absolute;left:0;bottom:0;height:4px;background:#7f85f5;width:0;transition:width .1s}
+.self.presenting{width:46%}
+.caption{padding:6px 14px;min-height:64px;display:grid;gap:4px;align-content:center;text-align:center}
+.caption .qtext{font-size:clamp(16px,2.4vw,20px);line-height:1.35;background:rgba(0,0,0,.45);border-radius:8px;padding:6px 10px;justify-self:center;max-width:900px}
+.caption .status{font-size:14px;color:#c8c8d0;font-variant-numeric:tabular-nums}
+.caption .status b{color:#ff6b6b}
+.caption .big{font-size:42px;font-weight:600;font-variant-numeric:tabular-nums;color:#fff;min-height:auto}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px;background:#2b2b30;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.cb{min-height:46px;border-radius:8px;border:0;background:#3b3b42;color:#fff;padding:0 14px;font-size:14px;cursor:pointer}
+.cb:disabled{opacity:.35;cursor:default}
+.cb.primary{background:#6264a7}
+.cb.leave{background:#c4314b}
+.banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#c4314b;color:#fff;padding:6px 12px;border-radius:8px;font-size:13px;z-index:3;max-width:90%}
+/* avatar motion */
+.av .eyes{transform-box:fill-box;transform-origin:center;animation:blink 5.2s infinite}
+.maya .av .eyes{animation-duration:6.1s;animation-delay:1.3s}
+.av .mouth{transform-box:fill-box;transform-origin:center;transform:scaleY(.35)}
+.talking .av .mouth{animation:talk .19s infinite alternate ease-in-out}
+.listening .av .head{transform-box:view-box;transform-origin:100px 150px;animation:nod 7s infinite ease-in-out}
+.maya.listening .av .head{animation-duration:8.3s;animation-delay:2s}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes talk{from{transform:scaleY(.3)}to{transform:scaleY(1.15)}}
+@keyframes nod{0%,78%,100%{transform:translateY(0) rotate(0)}83%{transform:translateY(3px) rotate(1.5deg)}88%{transform:translateY(0) rotate(0)}93%{transform:translateY(3px) rotate(1.5deg)}}
+@media (max-width:700px) and (orientation:portrait),(max-aspect-ratio:4/5){
+  .stage{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+  .self{width:34%;right:12px;bottom:12px}
+  .self.presenting{width:60%}
+  .cb{padding:0 10px;font-size:13px}
+}
+</style>
+<section id="room" hidden>
+  <div class="top"><span class="title">ASM Japan · PEALD Process Development Interview</span><span class="part" id="partLbl">Opening</span><span class="clock" id="clock">00:00</span></div>
+  <div class="stage">
+    <div class="tile ken" id="tileKen"><div class="name"><i></i>Ken · Hiring Manager</div></div>
+    <div class="tile maya" id="tileMaya"><div class="name"><i></i>Maya · Senior Process Engineer</div></div>
+    <div class="self" id="tileMe"><video id="meVideo" playsinline muted autoplay hidden></video><div class="initials" id="meInit">DL</div><div class="meter" id="meter"></div><div class="name"><i></i>Dongki Lee (나)</div></div>
+    <div class="banner" id="roomBanner" hidden></div>
+  </div>
+  <div class="caption"><div class="qtext" id="qtext" hidden></div><div class="status" id="status"></div></div>
+  <div class="controls">
+    <button class="cb" id="peekBtn" disabled>글자 보기</button>
+    <button class="cb" id="repeatBtn" disabled>Could you repeat that?</button>
+    <button class="cb primary" id="doneBtn" disabled>답변 끝</button>
+    <button class="cb" id="skipBtn" disabled>건너뛰기</button>
+    <button class="cb leave" id="leaveBtn">나가기</button>
+  </div>
+</section>
+
+<!-- ======================= RESULTS ======================= -->
+<style>
+.sumgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font:600 26px/1.1 "Space Grotesk",sans-serif}
+.stat span{font-size:13px;color:var(--mut)}
+.item{display:grid;gap:8px}
+.item .who{font-size:13px;color:var(--mut);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.tag.fu{border-color:#7f85f5;color:#6264a7}
+.item h3{margin:0;font:600 17px/1.35 "Space Grotesk",sans-serif}
+.said{background:var(--soft);border-radius:8px;padding:8px 10px;font-size:15px;white-space:pre-wrap}
+.scores{display:flex;gap:6px;flex-wrap:wrap}
+.sc{font-size:13px;border-radius:6px;padding:2px 8px;background:var(--soft);border:1px solid var(--line)}
+.sc.lo{border-color:#e0a0a0;color:light-dark(#a01818,#ff9d9d)}
+.sc.hi{border-color:#9fd3b0;color:light-dark(#1b6b34,#8fe0a8)}
+.fix{font-size:14px;border-left:3px solid var(--line);padding-left:10px;margin:4px 0}
+.fix s{color:var(--mut)}
+.better{background:light-dark(#eef3ff,#14203f);border-radius:8px;padding:10px 12px;font-size:15px}
+.flags{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:14px;margin:0}
+.flags li{margin:2px 0}
+.meta{font-size:13px;color:var(--mut)}
+.hlist{display:grid;gap:8px}
+.hrow{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);cursor:pointer;text-align:left;color:var(--ink);font-size:15px;min-height:44px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite;vertical-align:-1px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<section id="results" hidden>
+<header class="strip"><h1 id="resTitle">면접 결과</h1><p id="resSub"></p></header>
+<div class="wrap" id="resBody"></div>
+</section>
+
+<section id="history" hidden>
+<header class="strip"><h1>지난 기록</h1><p>최근 20회까지 이 브라우저에 저장됩니다. 녹음 파일은 저장하지 않습니다.</p></header>
+<div class="wrap">
+  <div class="row"><button class="btn" data-go="setup">← 설정으로</button><button class="btn" id="clearHist">기록 지우기</button></div>
+  <div class="hlist" id="hlist"></div>
+</div>
+</section>
+
+<!-- ======================= DECK PRACTICE ======================= -->
+<style>
+.wrap.wide{max-width:1200px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:880px){.dgrid{grid-template-columns:1fr}}
+.dmain{display:grid;gap:12px}
+.slidebox{background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#888}
+.slidebox img{max-width:100%;max-height:100%;display:block}
+.nav input[type=number]{width:72px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);padding:6px 8px;font-size:16px}
+.nav select{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:0 6px;font-size:16px}
+details.card summary{cursor:pointer;font-weight:600}
+.recbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.recbar .time{font:600 28px/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.recbar .time.over{color:var(--bad)}
+.btn.rec{background:#c4314b;border-color:#c4314b;color:#fff}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:640px){.diff{grid-template-columns:1fr}}
+.diff>div{background:var(--soft);border-radius:8px;padding:10px 12px;font-size:15px;line-height:1.6}
+.diff h4{margin:0 0 4px;font-size:13px;color:var(--mut);font-weight:600}
+.diff del{background:light-dark(#fdd8d8,#4a1a1a);text-decoration:line-through;border-radius:3px}
+.diff ins{background:light-dark(#cdf2d6,#14402a);text-decoration:none;border-radius:3px}
+.redbox{background:light-dark(#fde8e8,#2d1010);color:light-dark(#a01818,#ff9d9d);border:2px solid var(--bad);border-radius:8px;padding:8px 12px;margin:0}
+.keys{background:light-dark(#eef3ff,#14203f);border-radius:8px;padding:8px 12px;margin:0;font-weight:700}
+.chg{font-size:14px;margin:4px 0;border-left:3px solid var(--line);padding-left:8px}
+.ttag{font-size:11px;border-radius:4px;padding:0 5px;background:var(--soft);border:1px solid var(--line);margin-right:4px}
+.ttag.fact{border-color:var(--bad);color:var(--bad)}
+.ttag.asr{opacity:.7}
+.att{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 8px;border-radius:8px;cursor:pointer;border:1px solid transparent;background:none;color:var(--ink);width:100%;text-align:left}
+.att.sel{border-color:var(--blue)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:48px;margin:6px 0 10px}
+.bars span{width:14px;background:var(--blue);border-radius:2px 2px 0 0;position:relative;min-height:2px}
+.bars span b{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:10px;color:var(--mut);font-weight:500}
+.rtable{width:100%;border-collapse:collapse;font-size:14px}
+.rtable td,.rtable th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.rtable .over{color:var(--bad);font-weight:600}
+.kcard{display:grid;grid-template-columns:160px 1fr;gap:12px;align-items:start}
+.kcard img{width:100%;border-radius:6px;background:#000}
+@media (max-width:640px){.kcard{grid-template-columns:90px 1fr}}
+.rehbar{position:sticky;top:0;z-index:2;background:var(--blue);color:#fff;border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.rehbar .btn{background:#fff;color:var(--blue);border-color:#fff}
+</style>
+<section id="deck" hidden>
+<header class="strip"><h1>발표 연습</h1><p>슬라이드를 보며 내 방식대로 말하면, 받아쓴 뒤 틀린 부분만 최소한으로 고칩니다.</p></header>
+<div class="wrap wide">
+  <div class="row">
+    <button class="btn" data-go="setup">← 설정</button>
+    <label class="btn" style="display:inline-flex;align-items:center">덱 불러오기 (PDF)<input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden></label>
+    <button class="btn" id="deckClear">덱 지우기</button>
+    <button class="btn" id="cardsBtn">핵심 문장 카드</button>
+    <button class="btn main" id="rehBtn">전체 리허설</button>
+  </div>
+  <p class="msg" id="deckMsg" hidden></p>
+  <div id="deckBody"></div>
+</div>
+</section>
+
+<script src="questions.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+const shuffle = a => { a = a.slice(); for (let i = a.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+const pickOne = a => a[Math.floor(Math.random()*a.length)];
+
+/* ---------------- storage ---------------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const K = { cfg: 'mock-cfg', openai: 'mock-openai-key', anthropic: 'mock-anthropic-key', facts: 'mock-facts', hist: 'mock-history' };
+const DEF = { mode: 'full', perPerson: 5, limit: 90, followWait: 2, followups: true, hideText: true, weakFirst: true,
+  sttModel: 'whisper-1', claudeModel: 'claude-opus-5-5', followModel: 'claude-opus-5-5', voiceKen: '', voiceMaya: '', rate: 0.95 };
+let cfg = Object.assign({}, DEF, store.get(K.cfg, {}));
+const secret = { openaiKey: store.get(K.openai, ''), anthropicKey: store.get(K.anthropic, ''), facts: store.get(K.facts, '') };
+
+/* ---------------- people ---------------- */
+const PEOPLE = {
+  ken: { name: 'Ken', role: 'Hiring Manager', style: 'calm, kind and polite; asks about motivation, the company, working in Japan, teamwork, personality and conditions' },
+  maya: { name: 'Maya', role: 'Senior Process Engineer', style: 'direct and probing; asks about research details, PEALD basics, equipment, measurements and problem solving' }
+};
+
+/* ---------------- views ---------------- */
+function show(id) {
+  if (id !== 'deck' && !$('deck').hidden && window.__deckLeave) window.__deckLeave();
+  for (const s of ['setup','room','results','history','deck']) $(s).hidden = s !== id;
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { if (b.dataset.go === 'setup') { fillSetup(); } show(b.dataset.go); } });
+
+/* ---------------- speech synthesis ---------------- */
+const S = window.speechSynthesis;
+let voices = [];
+const KEEP = new Set();
+const MALE = /\b(daniel|alex|fred|aaron|arthur|oliver|gordon|rishi|tom|guy|david|mark|christopher|eric|andrew|brian|ryan|roger|george|james|reed|eddy|ralph|male)\b/i;
+const FEMALE = /\b(samantha|karen|moira|tessa|victoria|serena|kate|susan|allison|ava|zoe|nicky|aria|jenny|zira|emma|michelle|sonia|libby|natasha|hazel|flo|shelley|sandy|female|google us english)\b/i;
+function loadVoices() {
+  voices = (S ? S.getVoices() : []).filter(v => /^en[-_]/i.test(v.lang) || /^en$/i.test(v.lang));
+  voices.sort((a, b) => rankLang(a) - rankLang(b));
+  for (const [sel, key] of [['voiceKen','voiceKen'],['voiceMaya','voiceMaya']]) {
+    const el = $(sel);
+    el.innerHTML = '<option value="">자동 선택</option>' + voices.map(v => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+    el.value = voices.some(v => v.name === cfg[key]) ? cfg[key] : '';
+  }
+}
+function rankLang(v) { return /en[-_]US/i.test(v.lang) ? 0 : /en[-_]GB/i.test(v.lang) ? 1 : 2; }
+function autoVoices() {
+  const m = voices.find(v => MALE.test(v.name)) || voices[0];
+  const f = voices.find(v => FEMALE.test(v.name) && v !== m) || voices.find(v => v !== m) || m;
+  return { ken: m, maya: f };
+}
+function voiceFor(who) {
+  const name = who === 'ken' ? cfg.voiceKen : cfg.voiceMaya;
+  return voices.find(v => v.name === name) || autoVoices()[who] || null;
+}
+if (S) { loadVoices(); S.onvoiceschanged = loadVoices; }
+
+function setTalking(who, on) {
+  const t = who === 'ken' ? $('tileKen') : who === 'maya' ? $('tileMaya') : null;
+  if (t) t.classList.toggle('talking', on);
+}
+function speak(who, text, rateMul = 1) {
+  return new Promise(resolve => {
+    if (!S || !text) { resolve(); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    const v = voiceFor(who);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+    u.rate = Math.min(1.6, Math.max(0.5, (+cfg.rate || 0.95) * rateMul));
+    const other = voiceFor(who === 'ken' ? 'maya' : 'ken');
+    u.pitch = (who !== 'me' && v === other) ? (who === 'ken' ? 0.8 : 1.25) : 1;
+    let done = false;
+    const words = text.split(/\s+/).length;
+    const fin = () => { if (done) return; done = true; clearTimeout(t); KEEP.delete(u); setTalking(who, false); resolve(); };
+    const t = setTimeout(fin, 5000 + words * 750 / u.rate);
+    u.onend = fin; u.onerror = fin;
+    KEEP.add(u);
+    setTalking(who, true);
+    S.speak(u);
+    flow.cancelSpeech = () => { S.cancel(); fin(); };
+  });
+}
+
+/* ---------------- API calls ---------------- */
+class ApiError extends Error { constructor(msg, status, api, kind) { super(msg); this.status = status; this.api = api; this.kind = kind || ''; } }
+const FALLBACK_OK = ['claude-opus-5-5','claude-fable-5-2','claude-fable-5-1','claude-opus-5','claude-sonnet-5-5'];
+function anthHeaders(withBeta) {
+  const h = { 'x-api-key': secret.anthropicKey, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' };
+  if (withBeta) h['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  return h;
+}
+async function readErr(r, api) {
+  let m = 'HTTP ' + r.status;
+  try { const j = await r.json(); m = (j.error && (j.error.message || j.error.type)) || m; } catch (e) {}
+  return new ApiError(m, r.status, api, (r.status === 401 || r.status === 403) ? 'auth' : '');
+}
+async function claudeJSON({ model, system, user, schema, effort = 'medium', maxTokens = 8000, signal }) {
+  const fb = FALLBACK_OK.includes(model);
+  const body = { model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }],
+    output_config: { effort, format: { type: 'json_schema', schema } } };
+  if (fb) body.fallbacks = 'default';
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, anthHeaders(fb)), body: JSON.stringify(body), signal });
+  } catch (e) { if (e.name === 'AbortError') throw e; throw new ApiError('네트워크 오류: ' + e.message, 0, 'anthropic', 'net'); }
+  if (!r.ok) throw await readErr(r, 'anthropic');
+  const j = await r.json();
+  if (j.stop_reason === 'refusal') throw new ApiError('Claude가 응답을 거절했습니다', 200, 'anthropic', 'refusal');
+  if (j.stop_reason === 'max_tokens') throw new ApiError('응답이 길이 제한에서 잘렸습니다', 200, 'anthropic', 'parse');
+  const texts = (j.content || []).filter(b => b.type === 'text');
+  const t = texts.length ? texts[texts.length - 1].text : '';
+  try { return JSON.parse(t); } catch (e) { throw new ApiError('JSON 파싱 실패', 200, 'anthropic', 'parse'); }
+}
+const STT_PROMPT = 'Job interview answer by Dongki Lee, a Korean plasma engineer, for ASM Japan. Terms: PEALD, ALD, ALE, atomic layer etching, fluorocarbon, C4F8, C3F6, C4F6, SiO2, Si3N4, QMS, RGA, orifice, ellipsometer, cut-off probe, CCP, ICP, Eagle XP8, Chungnam National University. Um, uh, so, I mean...';
+async function transcribe(blob) {
+  const ext = /mp4|m4a|aac/i.test(blob.type) ? 'mp4' : /ogg/i.test(blob.type) ? 'ogg' : /wav/i.test(blob.type) ? 'wav' : 'webm';
+  const fd = new FormData();
+  fd.append('file', blob, 'answer.' + ext);
+  fd.append('model', cfg.sttModel);
+  if (!/^gpt-transcribe/i.test(cfg.sttModel)) fd.append('language', 'en');
+  fd.append('prompt', STT_PROMPT);
+  fd.append('response_format', 'json');
+  let r;
+  try { r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + secret.openaiKey }, body: fd }); }
+  catch (e) { throw new ApiError('네트워크 오류: ' + e.message, 0, 'openai', 'net'); }
+  if (!r.ok) throw await readErr(r, 'openai');
+  const j = await r.json();
+  return String(j.text || '').trim();
+}
+async function checkKeys() {
+  const out = {};
+  const tasks = [];
+  if (!secret.openaiKey) out.openai = '키가 비어 있습니다';
+  else tasks.push(fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + secret.openaiKey } })
+    .then(async r => { out.openai = r.ok ? true : (r.status === 401 ? '키가 틀렸습니다 (401)' : (await readErr(r, 'openai')).message); })
+    .catch(e => { out.openai = '네트워크 오류: ' + e.message; }));
+  if (!secret.anthropicKey) out.anthropic = '키가 비어 있습니다';
+  else tasks.push(fetch('https://api.anthropic.com/v1/models?limit=1', { headers: anthHeaders(false) })
+    .then(async r => { out.anthropic = r.ok ? true : (r.status === 401 ? '키가 틀렸습니다 (401)' : (await readErr(r, 'anthropic')).message); })
+    .catch(e => { out.anthropic = '네트워크 오류: ' + e.message; }));
+  await Promise.all(tasks);
+  return out;
+}
+
+/* ---------------- prompts ---------------- */
+const CANDIDATE = 'The candidate is Dongki Lee, a Korean M.S. graduate in physics (plasma, atomic layer etching) applying for a PEALD Process Development Engineer position at ASM Japan in Tokyo. The real interview is in English on Microsoft Teams, 40 minutes, with two interviewers and a 10-minute presentation by the candidate. His English is intermediate (OPIc IH). His goal is short, clear answers in easy English.';
+function factBlock() {
+  return secret.facts.trim()
+    ? `<fact_sheet>\n${secret.facts.trim()}\n</fact_sheet>`
+    : '<fact_sheet>(none provided)</fact_sheet>';
+}
+const GRADE_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['scores','fact_flags','feedback_ko','english_fixes','improved_answer'],
+  properties: {
+    scores: { type: 'object', additionalProperties: false, required: ['content','accuracy','english','delivery'],
+      properties: { content: { type: 'integer' }, accuracy: { type: 'integer' }, english: { type: 'integer' }, delivery: { type: 'integer' } } },
+    fact_flags: { type: 'array', items: { type: 'string' } },
+    feedback_ko: { type: 'string' },
+    english_fixes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['said','better','why_ko'],
+      properties: { said: { type: 'string' }, better: { type: 'string' }, why_ko: { type: 'string' } } } },
+    improved_answer: { type: 'string' }
+  }
+};
+function gradeSystem(hasFacts) {
+  return `You grade one answer from a mock job interview and coach the candidate.
+${CANDIDATE}
+
+The answer text comes from automatic speech recognition (Whisper). Misheard words, odd spellings of technical terms, and missing punctuation are probably transcription errors: do not take points off for them.
+
+Score each item from 0 to 5 (integers):
+- content: Does the answer fit the question? Does the conclusion come first? Does it contain concrete facts?
+- accuracy: Does anything contradict the fact sheet or claim more than the fact sheet supports (for example claiming work that someone else did)? Put each problem in fact_flags, in Korean, specifically: quote what he said and state what the fact sheet says. If something is simply not covered by the fact sheet, do not call it wrong; write it in fact_flags as "확인 필요: ..." and do not lower the score much for it.${hasFacts ? '' : '\n  NO FACT SHEET WAS PROVIDED: set accuracy to 0 and fact_flags to an empty array. This score will be ignored.'}
+- english: grammar, word choice, and whether sentences are finished. Do not penalize likely transcription errors.
+- delivery: length (30-60 seconds is ideal; under 20 seconds or over 90 seconds loses points), repeating the same words, too many "uh/um" fillers.
+
+For the closing question "Do you have any questions for us?", content means: are his questions appropriate, specific, and do they show interest in the role and team? Questions about salary or vacation as the first question are weak.
+
+Writing rules:
+- feedback_ko: 2-3 sentences in Korean. One thing he did well and one thing to fix. Do not only praise.
+- english_fixes: at most 3. "said" must quote words he actually said in the transcript. "better" is the corrected sentence. "why_ko" is a short Korean reason. Skip fixes for transcription errors. Empty array if no real mistakes.
+- improved_answer: an improved English answer BASED ON HIS OWN ANSWER. 3-5 sentences, easy words, short sentences, conclusion first. Do not invent facts he did not say. You may use facts that are in the fact sheet. Never use claims the fact sheet says are false.
+- If he said nothing useful, give low scores, explain in feedback_ko, and write improved_answer from the fact sheet if possible.
+
+${factBlock()}`;
+}
+function gradeUser(it) {
+  const p = PEOPLE[it.by];
+  return `Interviewer: ${p.name} (${p.role})
+${it.follow ? `This is a follow-up question. The main question was: "${it.parentText}"\n` : ''}Question: "${it.text}"
+Answer duration: ${Math.round(it.seconds)} seconds
+He asked the interviewer to repeat the question ${it.repeats} time(s). He looked at the question text ${it.peeks} time(s).
+
+<transcript>
+${it.transcript}
+</transcript>`;
+}
+async function gradeAnswer(it, hasFacts) {
+  const args = { model: cfg.claudeModel, system: gradeSystem(hasFacts), user: gradeUser(it), schema: GRADE_SCHEMA, effort: 'medium', maxTokens: 8000 };
+  let g;
+  try { g = await claudeJSON(args); }
+  catch (e) {
+    if (e.kind === 'parse' || e.status === 429 || e.status >= 500 || e.kind === 'net') { await sleep(1500); g = await claudeJSON(args); }
+    else throw e;
+  }
+  for (const k of ['content','accuracy','english','delivery']) g.scores[k] = Math.max(0, Math.min(5, Math.round(+g.scores[k] || 0)));
+  g.english_fixes = (g.english_fixes || []).slice(0, 3);
+  if (!hasFacts) { g.scores.accuracy = null; g.fact_flags = []; }
+  return g;
+}
+const FOLLOW_SCHEMA = { type: 'object', additionalProperties: false, required: ['question','simple'],
+  properties: { question: { type: 'string' }, simple: { type: 'string' } } };
+async function getFollowUp(q, transcript, waitMs) {
+  const p = PEOPLE[q.by];
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), waitMs);
+  try {
+    const r = await claudeJSON({
+      model: cfg.followModel, effort: 'low', maxTokens: 2000, signal: ctl.signal, schema: FOLLOW_SCHEMA,
+      system: `You are ${p.name}, ${p.role} at ASM Japan, interviewing a candidate in English. Your style: ${p.style}.
+${CANDIDATE}
+Write ONE follow-up question to his last answer. One sentence, easy English, at most about 20 words. Dig into something vague, exaggerated, or unexplained in his answer: ask "why?", "how did you check that?", or what exactly he did himself. Use the fact sheet only to choose what to probe; do not reveal it. Do not evaluate or praise the answer. Also give "simple": the same question in even easier words.
+${factBlock()}`,
+      user: `Your question was: "${q.text}"\n<answer_transcript>\n${transcript}\n</answer_transcript>`
+    });
+    const t = String(r.question || '').trim();
+    return t ? { question: t, simple: String(r.simple || '').trim() } : null;
+  } catch (e) { return null; }
+  finally { clearTimeout(timer); }
+}
+const SUM_SCHEMA = { type: 'object', additionalProperties: false, required: ['mistakes'],
+  properties: { mistakes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pattern_ko','examples'],
+    properties: { pattern_ko: { type: 'string' }, examples: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['said','better'],
+      properties: { said: { type: 'string' }, better: { type: 'string' } } } } } } } } };
+async function summarizeMistakes(sess) {
+  const fixes = sess.items.filter(i => i.grade).flatMap(i => i.grade.english_fixes.map(f => ({ said: f.said, better: f.better, why_ko: f.why_ko })));
+  if (fixes.length < 2) return { mistakes: [] };
+  return claudeJSON({ model: cfg.claudeModel, effort: 'low', maxTokens: 4000, schema: SUM_SCHEMA,
+    system: 'You help a Korean engineer practice English interview answers. From the list of corrections below, find English mistakes that REPEAT (same type appears 2 or more times). Return at most 4 patterns, most frequent first. pattern_ko: a short Korean explanation of the pattern and how to fix it. examples: up to 2 real examples from the list. If nothing repeats, return an empty array.',
+    user: JSON.stringify(fixes) });
+}
+
+/* ---------------- history ---------------- */
+let history = store.get(K.hist, []);
+function saveHistory() {
+  history = history.slice(-20);
+  if (!store.set(K.hist, history)) { history = history.slice(-10); store.set(K.hist, history); }
+}
+function itemMean(it, hasFacts) {
+  if (!it.grade) return null;
+  const s = it.grade.scores;
+  const v = [s.content, s.english, s.delivery]; if (hasFacts && s.accuracy != null) v.push(s.accuracy);
+  return v.reduce((a, b) => a + b, 0) / v.length;
+}
+function weakMap() {
+  const acc = {};
+  for (const sess of history) for (const it of sess.items) {
+    if (it.follow) continue;
+    const m = itemMean(it, sess.hasFacts); if (m == null) continue;
+    (acc[it.qid] = acc[it.qid] || []).push(m);
+  }
+  const out = new Map();
+  for (const [id, a] of Object.entries(acc)) { const m = a.reduce((x, y) => x + y, 0) / a.length; if (m < 3) out.set(id, m); }
+  return out;
+}
+
+/* ---------------- plan ---------------- */
+const ALWAYS = ['pre-k1','pre-k2','pre-m1','post-m1','closing-k1'];
+function buildPlan() {
+  const Q = window.QUESTIONS, idx = {}; Q.forEach((q, i) => idx[q.id] = i);
+  const weak = cfg.weakFirst ? weakMap() : new Map();
+  const n = Math.max(3, Math.min(8, Math.round(+cfg.perPerson || 5)));
+  const pick = (part, by) => {
+    const pool = Q.filter(q => q.part === part && q.by === by);
+    const chosen = pool.filter(q => ALWAYS.includes(q.id));
+    const rest = shuffle(pool.filter(q => !ALWAYS.includes(q.id)));
+    rest.sort((a, b) => (weak.has(a.id) ? weak.get(a.id) : 99) - (weak.has(b.id) ? weak.get(b.id) : 99));
+    for (const q of rest) {
+      if (chosen.length >= n) break;
+      if ((q.id === 'post-k11' && chosen.some(c => c.id === 'post-k12')) || (q.id === 'post-k12' && chosen.some(c => c.id === 'post-k11'))) continue;
+      chosen.push(q);
+    }
+    return chosen.sort((a, b) => idx[a.id] - idx[b.id]).map(q => Object.assign({}, q));
+  };
+  const zip = (a, b) => { const o = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (a[i]) o.push(a[i]); if (b[i]) o.push(b[i]); } return o; };
+  const steps = [];
+  const say = (by, text) => steps.push({ t: 'say', by, text });
+  const part = label => steps.push({ t: 'part', label });
+  const qs = list => list.forEach(q => steps.push({ t: 'q', q }));
+  let main = [];
+  part('Opening');
+  if (cfg.mode === 'post') {
+    say('ken', "Hello, Dongki. Welcome back. I'm Ken, the hiring manager, and this is Maya, a senior process engineer on our PEALD team.");
+    say('maya', 'Hi, Dongki.');
+    say('ken', "We've seen your presentation. Now we'd like to ask you some questions about it. At the end, you can ask us questions. Maya, please go ahead.");
+  } else {
+    say('ken', "Hello, Dongki. Thank you for joining us today. I'm Ken, the hiring manager for this position. And this is Maya, a senior process engineer on our PEALD team.");
+    say('maya', 'Hi, nice to meet you.');
+    say('ken', cfg.mode === 'full'
+      ? "Here is the plan for today. First, we'll ask you some questions. Then you'll give your presentation for about ten minutes. After that, we'll ask questions about your research. At the end, you can ask us questions. Okay, let's start."
+      : "Here is the plan. We'll ask you some questions, and at the end, you can ask us questions. Okay, let's start.");
+  }
+  if (cfg.mode !== 'post') {
+    const pre = zip(pick('pre', 'ken'), pick('pre', 'maya'));
+    part('Part 1'); qs(pre); main = main.concat(pre);
+  }
+  if (cfg.mode === 'full') {
+    part('Presentation');
+    say('ken', 'Thank you. Now, please go ahead with your presentation. You have about ten minutes.');
+    steps.push({ t: 'present' });
+    say('ken', 'Thank you, Dongki.');
+  }
+  if (cfg.mode !== 'pre') {
+    const post = zip(pick('post', 'maya'), pick('post', 'ken'));
+    part('Part 2'); qs(post); main = main.concat(post);
+  }
+  part('Closing');
+  if (cfg.mode === 'pre') say('ken', "Okay, that's all the questions from us for now.");
+  else say('ken', "Okay. That's all the questions from our side.");
+  qs([Object.assign({}, Q.find(q => q.id === 'closing-k1'))]);
+  say('ken', 'Thank you for your time today, Dongki. We will contact you about the next steps soon.');
+  say('maya', 'Thank you. It was nice talking with you.');
+  // follow-ups on about half of the main questions
+  shuffle(main).slice(0, Math.floor(main.length / 2)).forEach(q => q.follow = true);
+  return steps;
+}
+
+/* ---------------- interview runtime ---------------- */
+const flow = { running: false, aborted: false, skip: false, phase: '', cur: null, rec: null, pres: null, cancelSpeech: null };
+const BLOBS = new Map();
+let sess = null, micStream = null, camStream = null, audioCtx = null, analyser = null, mime = '', clockT = 0, startT = 0;
+
+function setStatus(html) { $('status').innerHTML = html; }
+function setPhase(p) {
+  flow.phase = p;
+  const rec = p === 'recording';
+  $('repeatBtn').disabled = !rec;
+  $('doneBtn').disabled = !rec;
+  $('peekBtn').disabled = !(p === 'asking' || rec) || !flow.cur;
+  $('skipBtn').disabled = !(p === 'asking' || rec || p === 'present');
+  for (const t of [$('tileKen'), $('tileMaya')]) t.classList.toggle('listening', rec || p === 'thinking' || p === 'present');
+  if (!rec) { $('tileMe').classList.remove('selfspeak'); $('meter').style.width = '0'; }
+}
+function showQ(text, on) { const el = $('qtext'); el.textContent = text || ''; el.hidden = !on || !text; }
+function banner(text) { const b = $('roomBanner'); b.textContent = text; b.hidden = !text; }
+
+function avatarSVG(who) {
+  const ken = who === 'ken';
+  const skin = ken ? '#e3bb94' : '#f0cdab', hair = ken ? '#26262b' : '#4e3021';
+  const body = ken
+    ? `<path d="M20 200 C24 165 55 150 100 150 C145 150 176 165 180 200Z" fill="#2c3a58"/><path d="M84 152 L100 182 L116 152Z" fill="#f4f4f4"/><path d="M97 158 L103 158 L105 186 L100 192 L95 186Z" fill="#7a2434"/>`
+    : `<path d="M22 200 C26 166 56 151 100 151 C144 151 174 166 178 200Z" fill="#8b5d7c"/><path d="M80 152 Q100 176 120 152Z" fill="#f2ede4"/>`;
+  const hairBack = ken ? '' : `<path d="M52 88 C48 48 76 30 100 30 C126 30 152 48 148 90 L150 132 C140 138 132 132 130 124 L70 124 C68 132 60 138 50 132Z" fill="${hair}"/>`;
+  const hairFront = ken
+    ? `<path d="M60 74 C60 42 82 32 102 32 C126 32 142 46 140 76 C132 62 118 54 98 56 C82 57 70 62 60 74Z" fill="${hair}"/>`
+    : `<path d="M58 80 C60 46 82 34 102 34 C124 34 142 48 142 80 C128 62 112 54 96 58 C82 62 70 70 58 80Z" fill="${hair}"/>`;
+  const glasses = ken ? `<g fill="none" stroke="#1c1c1c" stroke-width="2.2"><rect x="70" y="80" width="24" height="17" rx="5"/><rect x="106" y="80" width="24" height="17" rx="5"/><path d="M94 87 L106 87"/></g>` : '';
+  return `<svg class="av" viewBox="0 0 200 200" aria-hidden="true">
+${hairBack}${body}
+<g class="head">
+<rect x="88" y="126" width="24" height="28" rx="8" fill="${skin}"/>
+<ellipse cx="100" cy="88" rx="40" ry="48" fill="${skin}"/>
+<ellipse cx="60" cy="92" rx="6" ry="10" fill="${skin}"/><ellipse cx="140" cy="92" rx="6" ry="10" fill="${skin}"/>
+${hairFront}
+<g class="eyes" fill="#2a1d16"><ellipse cx="82" cy="89" rx="4" ry="4.5"/><ellipse cx="118" cy="89" rx="4" ry="4.5"/></g>
+<path d="M74 77 Q82 73 90 76 M110 76 Q118 73 126 77" stroke="${hair}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+${glasses}
+<path d="M100 94 Q97 104 101 107" stroke="#b98a68" stroke-width="2" fill="none" stroke-linecap="round"/>
+<ellipse class="mouth" cx="100" cy="117" rx="10" ry="6" fill="#8a3b3b"/>
+</g></svg>`;
+}
+$('tileKen').insertAdjacentHTML('afterbegin', avatarSVG('ken'));
+$('tileMaya').insertAdjacentHTML('afterbegin', avatarSVG('maya'));
+
+function pickMime() {
+  if (!window.MediaRecorder) return null;
+  const list = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/mp4;codecs=mp4a.40.2','audio/aac','audio/ogg;codecs=opus'];
+  if (!MediaRecorder.isTypeSupported) return '';
+  return list.find(m => MediaRecorder.isTypeSupported(m)) || '';
+}
+
+function recordAnswer(limitSec) {
+  return new Promise(resolve => {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const chunks = [];
+    let mr;
+    try { mr = new MediaRecorder(micStream, mime ? { mimeType: mime } : undefined); }
+    catch (e) { mr = new MediaRecorder(micStream); }
+    let active = 0, last = performance.now(), paused = false, voiced = 0, lastVoice = 0, done = false, reason = '';
+    const noise = []; let th = 0.015;
+    const buf = new Float32Array(analyser ? analyser.fftSize : 32);
+    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const finishResolve = () => { clearInterval(iv); flow.rec = null; resolve({ blob: new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' }), seconds: active, spoke: voiced >= 3, reason }); };
+    mr.onstop = finishResolve;
+    mr.start(500);
+    const iv = setInterval(() => {
+      const now = performance.now(), dt = (now - last) / 1000; last = now;
+      if (paused) return;
+      active += dt;
+      let rms = 0;
+      if (analyser) { analyser.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; rms = Math.sqrt(s / buf.length); }
+      if (active < 0.5) { noise.push(rms); const sorted = noise.slice().sort((a, b) => a - b); th = Math.min(0.05, Math.max(0.012, sorted[Math.floor(sorted.length / 2)] * 3)); }
+      else if (rms > th) { voiced++; lastVoice = active; }
+      const loud = rms > th;
+      $('tileMe').classList.toggle('selfspeak', loud);
+      $('meter').style.width = Math.min(100, rms / 0.12 * 100) + '%';
+      setStatus(`<b>●</b> 녹음 중 ${fmt(active)} · 남은 시간 ${fmt(limitSec - active)}${voiced >= 3 && active - lastVoice > 2 ? ` · 조용함 ${Math.floor(active - lastVoice)}초 (5초면 종료)` : ''}`);
+      if (voiced >= 3 && active - lastVoice >= 5) finish('silence');
+      else if (active >= limitSec) finish('time');
+    }, 100);
+    function finish(r) {
+      if (done) return; done = true; reason = r;
+      try { if (mr.state === 'paused') mr.resume(); if (mr.state !== 'inactive') mr.stop(); else finishResolve(); } catch (e) { finishResolve(); }
+    }
+    flow.rec = {
+      finish,
+      pause() { paused = true; try { if (mr.state === 'recording' && mr.pause) mr.pause(); } catch (e) {} },
+      resume() { paused = false; last = performance.now(); try { if (mr.state === 'paused') mr.resume(); } catch (e) {} }
+    };
+  });
+}
+
+async function askQuestion(q) {
+  if (flow.aborted) return null;
+  flow.skip = false;
+  flow.cur = { q, peeks: 0, repeats: 0 };
+  showQ(q.text, !cfg.hideText);
+  setPhase('asking');
+  setStatus(`${PEOPLE[q.by].name}이(가) 질문하는 중…`);
+  await speak(q.by, q.text);
+  if (flow.aborted) return null;
+  const it = { uid: Math.random().toString(36).slice(2), qid: q.id, part: q.part, by: q.by, text: q.text, follow: !!q.isFollow, parentText: q.parentText || '',
+    seconds: 0, repeats: 0, peeks: 0, status: 'skipped', transcript: '', grade: null, error: '' };
+  if (!flow.skip) {
+    setPhase('recording');
+    const rec = await recordAnswer(Math.max(15, +cfg.limit || 90));
+    it.seconds = rec.seconds; it.endReason = rec.reason;
+    if (rec.reason !== 'skip') {
+      if (!rec.spoke || rec.seconds < 1.5) { it.status = 'no-answer'; }
+      else { BLOBS.set(it.uid, rec.blob); it.status = 'stt'; }
+    }
+  }
+  it.repeats = flow.cur.repeats; it.peeks = flow.cur.peeks;
+  flow.cur = null; flow.skip = false;
+  setPhase('idle');
+  sess.items.push(it); persist();
+  it._stt = it.status === 'stt' ? processItem(it) : Promise.resolve(null);
+  return it;
+}
+
+async function questionBlock(q) {
+  const it = await askQuestion(q);
+  if (!it || flow.aborted || !q.follow || !cfg.followups || it.status !== 'stt') return;
+  setPhase('thinking'); showQ('', false);
+  setStatus('<span class="spin"></span> 답을 정리하는 중…');
+  const t = await Promise.race([it._stt, sleep(20000).then(() => null)]);
+  if (flow.aborted || !t || t.split(/\s+/).length < 5 || !secret.anthropicKey) return;
+  const fu = await getFollowUp(q, t, Math.max(1, +cfg.followWait || 2) * 1000);
+  if (!fu || flow.aborted) return;
+  await askQuestion({ id: q.id + '-f', part: q.part, by: q.by, text: fu.question, simple: fu.simple, isFollow: true, parentText: q.text });
+}
+
+function processItem(it) {
+  const p = (async () => {
+    const blob = BLOBS.get(it.uid);
+    if (!blob) { it.status = 'stt-fail'; it.error = '녹음이 메모리에 없습니다'; return null; }
+    it.status = 'stt'; it.error = ''; refresh();
+    try {
+      it.transcript = await transcribe(blob);
+      if (!it.transcript) { it.status = 'no-answer'; persist(); refresh(); return null; }
+      it.status = 'transcribed';
+    } catch (e) {
+      it.status = 'stt-fail'; it.error = e.message;
+      if (e.kind === 'auth') authProblem('openai');
+    }
+    persist(); refresh();
+    return it.status === 'transcribed' ? it.transcript : null;
+  })();
+  p.then(t => { if (t != null) gradeItem(it); });
+  return p;
+}
+async function gradeItem(it) {
+  if (!secret.anthropicKey) { it.status = 'grade-fail'; it.error = 'Anthropic 키가 없습니다'; persist(); refresh(); return; }
+  it.status = 'grading'; it.error = ''; refresh();
+  try { it.grade = await gradeAnswer(it, sess.hasFacts); it.status = 'done'; }
+  catch (e) { it.status = 'grade-fail'; it.error = e.message; if (e.kind === 'auth') authProblem('anthropic'); }
+  persist(); refresh();
+  maybeSummarize(sess);
+}
+let authFlag = {};
+function authProblem(which) {
+  authFlag[which] = true;
+  const msg = which === 'openai' ? 'OpenAI 키가 거부되었습니다. 면접 후 설정에서 확인하세요.' : 'Anthropic 키가 거부되었습니다. 면접 후 설정에서 확인하세요.';
+  if (flow.running) banner(msg);
+}
+
+function presentation() {
+  return new Promise(resolve => {
+    setPhase('present'); showQ('', false);
+    $('tileMe').classList.add('presenting');
+    let left = 600;
+    const draw = () => setStatus(`<div class="big">${fmt(left)}</div>발표 시간입니다. 실제로 발표해 보세요 (녹음·채점 안 함). 끝나면 "건너뛰기".`);
+    draw();
+    const iv = setInterval(() => { left--; draw(); if (left <= 0) end(); }, 1000);
+    function end() { clearInterval(iv); flow.pres = null; $('tileMe').classList.remove('presenting'); setPhase('idle'); resolve(); }
+    flow.pres = { end };
+  });
+}
+
+const ACKS = ['Thank you.', 'I see.', 'Okay, thank you.', 'Alright.', 'Okay.'];
+async function run(steps) {
+  for (let i = 0; i < steps.length && !flow.aborted; i++) {
+    const s = steps[i];
+    if (s.t === 'part') { $('partLbl').textContent = s.label; continue; }
+    if (s.t === 'say') { setPhase('idle'); showQ('', false); setStatus(''); await speak(s.by, s.text); continue; }
+    if (s.t === 'present') { await presentation(); continue; }
+    if (s.t === 'q') {
+      await questionBlock(s.q);
+      const nx = steps[i + 1];
+      if (!flow.aborted && nx && nx.t === 'q') {
+        setPhase('idle'); showQ('', false); setStatus('');
+        await speak(s.q.by, nx.q.by === s.q.by ? pickOne(['Okay, next question.', 'Thank you. Next question.']) : pickOne(ACKS));
+        await sleep(300);
+      }
+    }
+  }
+  endInterview();
+}
+
+function stopMedia() {
+  for (const st of [micStream, camStream]) if (st) st.getTracks().forEach(t => t.stop());
+  micStream = camStream = null;
+  $('meVideo').srcObject = null;
+}
+function endInterview() {
+  if (!flow.running) return;
+  flow.running = false;
+  clearInterval(clockT);
+  if (S) S.cancel();
+  stopMedia();
+  sess.ended = Date.now();
+  persist();
+  renderResults(sess);
+  show('results');
+}
+
+function persist() {
+  if (!sess) return;
+  const clean = Object.assign({}, sess, { items: sess.items.map(i => { const c = Object.assign({}, i); delete c._stt; return c; }) });
+  const k = history.findIndex(h => h.id === sess.id);
+  if (k >= 0) history[k] = clean; else history.push(clean);
+  saveHistory();
+}
+
+/* control buttons */
+$('peekBtn').onclick = () => { if (!flow.cur) return; if ($('qtext').hidden) flow.cur.peeks++; showQ(flow.cur.q.text, true); };
+$('doneBtn').onclick = () => { if (flow.rec) flow.rec.finish('done'); };
+$('skipBtn').onclick = () => {
+  if (flow.pres) { flow.pres.end(); return; }
+  flow.skip = true;
+  if (flow.cancelSpeech) flow.cancelSpeech();
+  if (flow.rec) flow.rec.finish('skip');
+};
+$('leaveBtn').onclick = () => {
+  if (!confirm('면접을 끝내고 결과를 볼까요?')) return;
+  flow.aborted = true;
+  if (flow.cancelSpeech) flow.cancelSpeech();
+  if (flow.rec) flow.rec.finish('leave');
+  if (flow.pres) flow.pres.end();
+  setTimeout(endInterview, 50);
+};
+$('repeatBtn').onclick = async () => {
+  if (!flow.rec || !flow.cur || flow.phase !== 'recording') return;
+  const c = flow.cur, rec = flow.rec;
+  c.repeats++;
+  rec.pause();
+  setPhase('repeating');
+  setStatus('다시 말하는 중… (녹음 일시정지)');
+  const simple = c.repeats >= 2 && c.q.simple;
+  await speak(c.q.by, simple ? 'Let me say it another way. ' + c.q.simple : 'Sure. ' + c.q.text, simple ? 0.88 : 0.8);
+  if (flow.aborted || flow.rec !== rec) return;
+  setPhase('recording');
+  rec.resume();
+};
+
+/* ---------------- start ---------------- */
+function showSetupErr(msg) { const e = $('setupErr'); e.innerHTML = msg; e.hidden = !msg; if (msg) window.scrollTo(0, 0); }
+$('startBtn').onclick = async () => {
+  readSetup();
+  showSetupErr('');
+  const miss = [];
+  if (!secret.openaiKey) miss.push('OpenAI 키(받아쓰기)');
+  if (!secret.anthropicKey) miss.push('Anthropic 키(채점)');
+  if (miss.length) { showSetupErr('키가 비어 있습니다: ' + miss.join(', ') + '. 아래 "API 키와 모델"에 입력하세요.'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showSetupErr('이 브라우저는 마이크 녹음을 지원하지 않습니다. 최신 Chrome이나 Safari에서 https 주소로 여세요.'); return; }
+  mime = pickMime();
+  if (mime === null) { showSetupErr('이 브라우저는 MediaRecorder(녹음)를 지원하지 않습니다.'); return; }
+  // Unlock audio inside the click (iOS Safari needs a user gesture)
+  try { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = audioCtx || new AC(); audioCtx.resume(); } catch (e) { audioCtx = null; }
+  if (S) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; S.speak(u); }
+  const micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }).catch(() => null);
+  $('startBtn').disabled = true; $('startBtn').textContent = '준비 중…';
+  try {
+    try { micStream = await micP; }
+    catch (e) { camP.then(s => s && s.getTracks().forEach(t => t.stop())); showSetupErr('마이크 권한이 없어 면접을 시작할 수 없습니다. 주소창의 자물쇠(또는 iPhone 설정 → Safari → 마이크)에서 이 사이트의 마이크를 "허용"으로 바꾼 뒤 새로고침하세요.'); return; }
+    const k = await checkKeys();
+    const bad = [];
+    if (k.openai !== true) bad.push('OpenAI 키: ' + esc(k.openai));
+    if (k.anthropic !== true) bad.push('Anthropic 키: ' + esc(k.anthropic));
+    if (bad.length) { stopMedia(); camP.then(s => s && s.getTracks().forEach(t => t.stop())); showSetupErr(bad.join('<br>')); return; }
+    camStream = await camP;
+    // audio analyser for silence detection
+    analyser = null;
+    if (audioCtx) { try { const src = audioCtx.createMediaStreamSource(micStream); analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser); } catch (e) { analyser = null; } }
+    if (camStream) { $('meVideo').srcObject = camStream; $('meVideo').hidden = false; $('meInit').hidden = true; }
+    else { $('meVideo').hidden = true; $('meInit').hidden = false; }
+    // session
+    sess = { id: 's' + Date.now(), started: Date.now(), mode: cfg.mode, hasFacts: !!secret.facts.trim(), items: [], summary: null };
+    authFlag = {};
+    banner('');
+    Object.assign(flow, { running: true, aborted: false, skip: false, cur: null, rec: null, pres: null });
+    const steps = buildPlan();
+    show('room');
+    startT = Date.now(); $('clock').textContent = '00:00';
+    clockT = setInterval(() => { const s = Math.floor((Date.now() - startT) / 1000); $('clock').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+    setPhase('idle');
+    run(steps);
+  } finally {
+    $('startBtn').disabled = false; $('startBtn').textContent = '▶ 가상 면접';
+  }
+};
+
+/* ---------------- results ---------------- */
+const CRIT = [['content','내용'],['accuracy','사실'],['english','영어'],['delivery','전달']];
+let shownSess = null, refreshT = 0;
+function refresh() { if (!shownSess || $('results').hidden) return; clearTimeout(refreshT); refreshT = setTimeout(() => renderResults(shownSess), 150); }
+const summarizing = new Set();
+function maybeSummarize(s) {
+  if (!s || s.summary || summarizing.has(s.id) || flow.running && s === sess) return;
+  if (s.items.some(i => ['stt','transcribed','grading'].includes(i.status))) return;
+  if (!s.items.some(i => i.grade)) return;
+  summarizing.add(s.id); refresh();
+  summarizeMistakes(s).then(r => { s.summary = r; }).catch(e => { s.summary = { error: e.message }; })
+    .finally(() => { summarizing.delete(s.id); if (s === sess) persist(); else saveHistory(); refresh(); });
+}
+function renderResults(s) {
+  shownSess = s;
+  const d = new Date(s.started);
+  $('resTitle').textContent = '면접 결과';
+  $('resSub').textContent = `${d.toLocaleString('ko-KR')} · ${({full:'전체',pre:'발표 전만',post:'발표 후만'})[s.mode] || ''} · 답변 ${s.items.length}개`;
+  const graded = s.items.filter(i => i.grade);
+  const avg = k => { const v = graded.map(i => i.grade.scores[k]).filter(x => x != null); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '–'; };
+  const pending = s.items.filter(i => ['stt','transcribed','grading'].includes(i.status)).length;
+  let h = `<div class="row"><button class="btn" data-go="setup">← 설정으로</button><button class="btn" id="toHist">지난 기록</button>${pending ? `<span class="hint"><span class="spin"></span> 채점 중 ${pending}개 남음</span>` : ''}</div>`;
+  if (authFlag.openai || authFlag.anthropic) h += `<p class="msg err">${authFlag.openai ? 'OpenAI 키가 거부되었습니다. ' : ''}${authFlag.anthropic ? 'Anthropic 키가 거부되었습니다. ' : ''}설정에서 키를 확인한 뒤 아래 "다시 시도"를 누르세요.</p>`;
+  if (!s.hasFacts) h += `<p class="msg">사실 시트가 비어 있어 사실 관계(accuracy) 채점을 건너뛰었습니다. 설정 화면의 "My fact sheet"에 붙여 넣으면 다음부터 채점됩니다.</p>`;
+  // summary
+  h += `<div class="card"><h2>전체 요약</h2><div class="sumgrid">`;
+  for (const [k, l] of CRIT) { if (k === 'accuracy' && !s.hasFacts) continue; h += `<div class="stat"><b>${avg(k)}</b><span>${l} 평균 / 5</span></div>`; }
+  h += `<div class="stat"><b>${graded.length}/${s.items.length}</b><span>채점 완료</span></div></div>`;
+  const weakest = graded.map(i => ({ i, m: itemMean(i, s.hasFacts) })).sort((a, b) => a.m - b.m).slice(0, 3);
+  if (weakest.length) h += `<h3 style="margin:16px 0 6px;font-size:15px">가장 약한 질문</h3><ol style="margin:0;padding-left:20px">${weakest.map(w => `<li><a href="#it-${w.i.uid}">${esc(w.i.text)}</a> — ${w.m.toFixed(1)}점</li>`).join('')}</ol>`;
+  h += `<h3 style="margin:16px 0 6px;font-size:15px">반복된 영어 실수</h3>`;
+  if (summarizing.has(s.id)) h += `<p class="hint"><span class="spin"></span> 정리 중…</p>`;
+  else if (s.summary && s.summary.error) h += `<p class="hint">정리 실패: ${esc(s.summary.error)} <button class="btn small" id="reSum">다시 정리</button></p>`;
+  else if (s.summary) h += s.summary.mistakes.length ? s.summary.mistakes.map(m => `<div class="fix"><b>${esc(m.pattern_ko)}</b>${m.examples.map(x => `<br><s>${esc(x.said)}</s> → ${esc(x.better)}`).join('')}</div>`).join('') : `<p class="hint">반복된 실수가 없습니다.</p>`;
+  else h += `<p class="hint">모든 채점이 끝나면 정리합니다.</p>`;
+  h += `</div>`;
+  // items
+  for (const it of s.items) {
+    const p = PEOPLE[it.by];
+    h += `<div class="card item" id="it-${it.uid}"><div class="who">${esc(p.name)} · ${esc(p.role)}${it.follow ? '<span class="tag fu">꼬리 질문</span>' : ''}<span class="tag">${esc(it.qid)}</span></div><h3>${esc(it.text)}</h3>`;
+    h += `<div class="meta">답변 ${fmt(it.seconds)}${it.repeats ? ` · 다시 듣기 ${it.repeats}회` : ''}${it.peeks ? ` · 글자 보기 ${it.peeks}회` : ''}${it.endReason === 'time' ? ' · 제한 시간 종료' : it.endReason === 'silence' ? ' · 침묵으로 종료' : ''}</div>`;
+    if (it.status === 'skipped') { h += `<p class="hint">건너뜀</p></div>`; continue; }
+    if (it.status === 'no-answer') { h += `<p class="hint">답변이 녹음되지 않았습니다(소리가 거의 없음).</p></div>`; continue; }
+    if (it.status === 'stt') { h += `<p class="hint"><span class="spin"></span> 받아쓰는 중…</p></div>`; continue; }
+    if (it.status === 'stt-fail') {
+      h += `<p class="msg err">받아쓰기 실패: ${esc(it.error)}</p>`;
+      h += BLOBS.has(it.uid) ? `<div class="row"><button class="btn small" data-retry="${it.uid}">다시 시도</button></div>` : `<p class="hint">녹음은 새로고침하면 사라져 다시 시도할 수 없습니다.</p>`;
+      h += `</div>`; continue;
+    }
+    h += `<div class="said">${esc(it.transcript)}</div>`;
+    if (it.status === 'transcribed' || it.status === 'grading') { h += `<p class="hint"><span class="spin"></span> 채점 중…</p></div>`; continue; }
+    if (it.status === 'grade-fail') { h += `<p class="msg err">채점 실패: ${esc(it.error)}</p><div class="row"><button class="btn small" data-regrade="${it.uid}">다시 채점</button></div></div>`; continue; }
+    const g = it.grade;
+    h += `<div class="scores">${CRIT.filter(([k]) => !(k === 'accuracy' && g.scores[k] == null)).map(([k, l]) => { const v = g.scores[k]; return `<span class="sc ${v <= 2 ? 'lo' : v >= 4 ? 'hi' : ''}">${l} ${v}</span>`; }).join('')}</div>`;
+    if (g.fact_flags && g.fact_flags.length) h += `<ul class="flags">${g.fact_flags.map(f => `<li>⚠ ${esc(f)}</li>`).join('')}</ul>`;
+    h += `<p style="margin:0">${esc(g.feedback_ko)}</p>`;
+    if (g.english_fixes.length) h += g.english_fixes.map(f => `<div class="fix"><s>${esc(f.said)}</s><br>→ <b>${esc(f.better)}</b><br><span class="meta">${esc(f.why_ko)}</span></div>`).join('');
+    h += `<div class="better"><div class="row" style="justify-content:space-between"><b style="font-size:13px;color:var(--mut)">고친 답안</b><button class="btn small" data-say="${it.uid}">▶ 듣기</button></div>${esc(g.improved_answer)}</div></div>`;
+  }
+  $('resBody').innerHTML = h;
+  $('toHist').onclick = () => { renderHistory(); show('history'); };
+  const rs = $('reSum'); if (rs) rs.onclick = () => { s.summary = null; maybeSummarize(s); };
+  if (!pending) maybeSummarize(s);
+}
+$('resBody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !shownSess) return;
+  const find = uid => shownSess.items.find(i => i.uid === uid);
+  if (b.dataset.retry) { const it = find(b.dataset.retry); if (it) { shownSess.summary = null; it._stt = processItem(it); } }
+  if (b.dataset.regrade) { const it = find(b.dataset.regrade); if (it) { shownSess.summary = null; withSess(shownSess, () => gradeItem(it)); } }
+  if (b.dataset.say) {
+    const it = find(b.dataset.say);
+    if (S && S.speaking) { S.cancel(); return; }
+    if (it && it.grade) speak('ken', it.grade.improved_answer, 0.95);
+  }
+});
+function withSess(s, fn) { if (s !== sess) sess = s; fn(); }
+
+function renderHistory() {
+  history = store.get(K.hist, history);
+  const list = history.slice().reverse();
+  $('hlist').innerHTML = list.length ? list.map(s => {
+    const g = s.items.filter(i => i.grade), m = g.length ? (g.reduce((a, i) => a + itemMean(i, s.hasFacts), 0) / g.length).toFixed(1) : '–';
+    return `<button class="hrow" data-open="${esc(s.id)}"><span>${esc(new Date(s.started).toLocaleString('ko-KR'))} · ${({full:'전체',pre:'발표 전',post:'발표 후'})[s.mode] || ''}</span><span>${s.items.length}문항 · 평균 ${m}</span></button>`;
+  }).join('') : '<p class="hint">아직 기록이 없습니다.</p>';
+}
+$('hlist').addEventListener('click', e => {
+  const b = e.target.closest('[data-open]'); if (!b) return;
+  const s = history.find(h => h.id === b.dataset.open); if (!s) return;
+  sess = s; renderResults(s); show('results');
+});
+$('histBtn').onclick = () => { renderHistory(); show('history'); };
+$('clearHist').onclick = () => { if (!confirm('저장된 면접 기록을 모두 지울까요?')) return; history = []; store.del(K.hist); renderHistory(); };
+
+/* ---------------- setup form ---------------- */
+const NUMS = ['perPerson','limit','followWait','rate'], TEXTS = ['mode','sttModel','claudeModel','followModel','voiceKen','voiceMaya'], BOOLS = ['followups','hideText','weakFirst'];
+function fillSetup() {
+  for (const k of NUMS) $(k).value = cfg[k];
+  for (const k of TEXTS) if (k.startsWith('voice')) { $(k).value = voices.some(v => v.name === cfg[k]) ? cfg[k] : ''; } else $(k).value = cfg[k];
+  for (const k of BOOLS) $(k).checked = !!cfg[k];
+  $('openaiKey').value = secret.openaiKey; $('anthropicKey').value = secret.anthropicKey; $('facts').value = secret.facts;
+  factInfo();
+}
+function readSetup() {
+  for (const k of NUMS) { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; }
+  cfg.perPerson = Math.max(3, Math.min(8, Math.round(cfg.perPerson)));
+  for (const k of TEXTS) cfg[k] = $(k).value.trim() || (k.startsWith('voice') ? '' : DEF[k]);
+  for (const k of BOOLS) cfg[k] = $(k).checked;
+  store.set(K.cfg, cfg);
+  secret.openaiKey = $('openaiKey').value.trim(); secret.anthropicKey = $('anthropicKey').value.trim(); secret.facts = $('facts').value;
+  secret.openaiKey ? store.set(K.openai, secret.openaiKey) : store.del(K.openai);
+  secret.anthropicKey ? store.set(K.anthropic, secret.anthropicKey) : store.del(K.anthropic);
+  secret.facts.trim() ? store.set(K.facts, secret.facts) : store.del(K.facts);
+  factInfo();
+}
+function factInfo() {
+  const n = secret.facts.trim().length;
+  $('factCount').textContent = n ? `${n.toLocaleString()}자 저장됨` : '비어 있음';
+  $('factHint').innerHTML = n ? '사실 시트: 입력됨 — 사실 관계도 채점합니다.' : '<b>사실 시트가 비어 있습니다.</b> 사실 관계(accuracy) 채점은 건너뜁니다. 아래 "My fact sheet"에 붙여 넣으세요.';
+}
+$('setup').addEventListener('change', readSetup);
+$('setup').addEventListener('input', e => { if (e.target.id === 'facts' || /Key$/.test(e.target.id)) readSetup(); });
+$('setup').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.clear) { $(b.dataset.clear).value = ''; readSetup(); }
+  if (b.dataset.try) { e.preventDefault(); readSetup(); if (S) S.cancel(); speak(b.dataset.try, b.dataset.try === 'ken' ? "Hello, I'm Ken. Please introduce yourself briefly." : "Hi, I'm Maya. Can you explain the ALD cycle?"); }
+});
+const out = t => { $('testOut').textContent = t; };
+$('testKeys').onclick = async () => {
+  readSetup(); out('확인 중…');
+  const k = await checkKeys();
+  out(`OpenAI: ${k.openai === true ? '✓ 정상' : '✗ ' + k.openai}\nAnthropic: ${k.anthropic === true ? '✓ 정상' : '✗ ' + k.anthropic}`);
+};
+$('testClaude').onclick = async () => {
+  readSetup(); if (!secret.anthropicKey) { out('Anthropic 키를 먼저 입력하세요.'); return; }
+  out('Claude 호출 중…');
+  const lines = [];
+  for (const [label, model, effort] of [['채점 모델', cfg.claudeModel, 'medium'], ['꼬리 질문 모델', cfg.followModel, 'low']]) {
+    const t0 = performance.now();
+    try {
+      const r = await claudeJSON({ model, effort, maxTokens: 2000, system: 'Reply in JSON.', user: 'Ask one short interview question about plasma etching.', schema: FOLLOW_SCHEMA });
+      lines.push(`${label} ${model}: ✓ ${((performance.now() - t0) / 1000).toFixed(1)}초 — "${r.question}"`);
+    } catch (e) { lines.push(`${label} ${model}: ✗ ${e.message}`); }
+    out(lines.join('\n'));
+  }
+  lines.push(`꼬리 질문 대기 시간은 ${cfg.followWait}초입니다. 위 응답 시간보다 짧으면 꼬리 질문이 거의 나오지 않습니다.`);
+  out(lines.join('\n'));
+};
+$('testMic').onclick = async () => {
+  readSetup();
+  const m = pickMime();
+  if (m === null || !navigator.mediaDevices) { out('이 브라우저는 녹음을 지원하지 않습니다.'); return; }
+  let st;
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { out('마이크 권한이 거부되었습니다: ' + e.message); return; }
+  out(`● 3초 동안 영어로 말해 보세요… (형식: ${m || '기본'})`);
+  const chunks = []; const mr = new MediaRecorder(st, m ? { mimeType: m } : undefined);
+  mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const stopped = new Promise(r => mr.onstop = r);
+  mr.start(); await sleep(3000); mr.stop(); await stopped;
+  st.getTracks().forEach(t => t.stop());
+  const blob = new Blob(chunks, { type: mr.mimeType || m });
+  const a = new Audio(URL.createObjectURL(blob)); a.play().catch(() => {});
+  if (!secret.openaiKey) { out(`녹음 ${Math.round(blob.size / 1024)}KB (${blob.type}). 재생 중. OpenAI 키를 넣으면 받아쓰기도 확인합니다.`); return; }
+  out('받아쓰는 중…');
+  const t0 = performance.now();
+  try { const t = await transcribe(blob); out(`받아쓰기 (${((performance.now() - t0) / 1000).toFixed(1)}초, ${blob.type}): "${t}"`); }
+  catch (e) { out('받아쓰기 실패: ' + e.message); }
+};
+$('testCam').onclick = async () => {
+  const v = $('camPrev');
+  if (v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; v.hidden = true; out(''); return; }
+  try { v.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }); v.hidden = false; out('카메라 정상. 다시 누르면 끕니다. (카메라를 거부해도 면접은 진행됩니다.)'); }
+  catch (e) { out('카메라 사용 불가: ' + e.message + ' — 면접은 카메라 없이 진행됩니다.'); }
+};
+
+/* =====================================================================
+   DECK PRACTICE (Appendix A). Slides live only in this browser (IndexedDB).
+   ===================================================================== */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const PDFJS_SRI = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
+function loadScript(src, integrity) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
+    s.onload = res; s.onerror = () => rej(new Error('pdf.js를 불러오지 못했습니다 (인터넷 연결 확인)'));
+    document.head.appendChild(s);
+  });
+}
+async function getPdfjs() {
+  if (!window.pdfjsLib) await loadScript(PDFJS + 'pdf.min.js', PDFJS_SRI);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+  return window.pdfjsLib;
+}
+let dbP = null;
+function idbOpen() {
+  return dbP || (dbP = new Promise((res, rej) => {
+    const r = indexedDB.open('asm-deck', 1);
+    r.onupgradeneeded = () => { const d = r.result; for (const s of ['meta','pages','prac']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+}
+async function idb(store, mode, fn) {
+  const d = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = d.transaction(store, mode); const req = fn(tx.objectStore(store));
+    tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+const idbGet = (s, k) => idb(s, 'readonly', st => st.get(k));
+const idbPut = (s, k, v) => idb(s, 'readwrite', st => st.put(v, k));
+const idbClear = s => idb(s, 'readwrite', st => st.clear());
+
+const D = { deck: null, i: 0, urls: [], prac: [], stream: null, rec: null, recT: 0, reh: null, view: 'slide', sel: {}, blobs: new Map(), verOpen: false, lastReh: null };
+const TYPE_KO = { grammar: '문법', word: '단어', fact: '사실', slide: '슬라이드', filler: '군말·반복', asr: '받아쓰기 오류 추정' };
+const realChanges = r => (r && r.changes ? r.changes.filter(c => c.type !== 'asr').length : 0);
+function deckMsg(t, cls) { const m = $('deckMsg'); m.textContent = t || ''; m.hidden = !t; m.className = 'msg' + (cls ? ' ' + cls : ''); }
+
+async function openDeck() {
+  readSetup();
+  show('deck'); deckMsg('');
+  try {
+    D.deck = await idbGet('meta', 'deck') || null;
+    D.lastReh = await idbGet('meta', 'lastReh') || null;
+    D.prac = [];
+    if (D.deck) for (let i = 0; i < D.deck.n; i++) D.prac[i] = await idbGet('prac', i) || { versions: [], attempts: [] };
+  } catch (e) { deckMsg('브라우저 저장소(IndexedDB)를 열 수 없습니다: ' + e.message + ' (사생활 보호 모드에서는 안 될 수 있습니다)', 'err'); }
+  D.view = 'slide'; D.i = Math.min(D.i, D.deck ? D.deck.n - 1 : 0);
+  if (!secret.facts.trim()) deckMsg('사실 시트가 비어 있어 사실 관계 교정(fact)은 약해집니다. 설정 화면의 "My fact sheet"에 붙여 넣으세요.');
+  renderDeck();
+}
+$('deckBtn').onclick = openDeck;
+window.__deckLeave = () => {
+  if (D.reh) abortRehearsal();
+  if (D.rec) { try { D.rec.stop(); } catch (e) {} D.rec = null; clearInterval(D.recT); }
+  if (D.stream) { D.stream.getTracks().forEach(t => t.stop()); D.stream = null; }
+  if (S) S.cancel();
+};
+async function pageURL(i) {
+  if (D.urls[i]) return D.urls[i];
+  const b = await idbGet('pages', i);
+  return b ? (D.urls[i] = URL.createObjectURL(b)) : '';
+}
+function isShort(i, n, text) {
+  const t = (text || '').trim();
+  return i === 0 || /^(contents|agenda|outline|목차)\b/i.test(t) || /thank you|q\s*&\s*a|any questions/i.test(t) && t.split(/\s+/).length < 30;
+}
+$('pdfIn').onchange = async e => {
+  const file = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  if (D.rec || D.reh) { deckMsg('녹음 중에는 덱을 바꿀 수 없습니다.', 'err'); return; }
+  try {
+    deckMsg('pdf.js 불러오는 중…');
+    const pdfjs = await getPdfjs();
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const n = doc.numPages, texts = [];
+    await idbClear('pages');
+    D.urls.forEach(u => u && URL.revokeObjectURL(u)); D.urls = [];
+    for (let p = 1; p <= n; p++) {
+      deckMsg(`슬라이드 그리는 중… ${p}/${n}`);
+      const page = await doc.getPage(p);
+      const vp1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(3, 1600 / vp1.width) });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      c.width = c.height = 0;
+      await idbPut('pages', p - 1, blob);
+      const tc = await page.getTextContent();
+      texts.push(tc.items.map(it => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('').replace(/[\u0000-\u0008\u000B-\u001F\u00A0]/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim());
+      page.cleanup();
+    }
+    const short = texts.map((t, i) => isShort(i, n, t));
+    const body = short.filter(s => !s).length || n;
+    let targets = short.map(s => s ? 15 : Math.round(600 / body));
+    if (D.deck && D.deck.n === n && D.deck.targets) targets = D.deck.targets; // keep edited targets on re-import of same size
+    D.deck = { name: file.name, n, texts, targets, short, added: Date.now() };
+    await idbPut('meta', 'deck', D.deck);
+    D.prac = [];
+    for (let i = 0; i < n; i++) D.prac[i] = await idbGet('prac', i) || { versions: [], attempts: [] };
+    D.i = 0; D.view = 'slide';
+    deckMsg(`불러옴: ${file.name} (${n}장). 이 브라우저에만 저장됩니다.`, 'okm');
+    renderDeck();
+  } catch (err) { deckMsg('PDF를 읽지 못했습니다: ' + err.message, 'err'); }
+};
+$('deckClear').onclick = async () => {
+  if (!D.deck || D.rec || D.reh) return;
+  if (!confirm('불러온 덱(슬라이드 이미지·텍스트)을 지울까요?')) return;
+  const alsoPrac = confirm('연습 기록과 "내 버전"도 함께 지울까요?\n(확인 = 모두 지움, 취소 = 연습 기록은 남김)');
+  await idbClear('pages'); await idb('meta', 'readwrite', st => st.delete('deck'));
+  if (alsoPrac) { await idbClear('prac'); await idb('meta', 'readwrite', st => st.delete('lastReh')); D.lastReh = null; }
+  D.urls.forEach(u => u && URL.revokeObjectURL(u)); D.urls = []; D.deck = null; D.prac = [];
+  deckMsg('덱을 지웠습니다.'); renderDeck();
+};
+$('cardsBtn').onclick = () => { if (D.deck && !D.reh && !D.rec) { D.view = 'cards'; renderDeck(); } };
+$('rehBtn').onclick = () => { if (D.deck && !D.reh && !D.rec) startRehearsal(); };
+
+async function ensureMic() {
+  if (D.stream && D.stream.getAudioTracks().some(t => t.readyState === 'live')) return true;
+  try { D.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); return true; }
+  catch (e) { deckMsg('마이크 권한이 필요합니다. 주소창의 자물쇠(또는 iPhone 설정 → Safari → 마이크)에서 허용해 주세요.', 'err'); return false; }
+}
+function startRec() {
+  const m = pickMime();
+  const chunks = [];
+  let mr; try { mr = new MediaRecorder(D.stream, m ? { mimeType: m } : undefined); } catch (e) { mr = new MediaRecorder(D.stream); }
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const t0 = performance.now();
+  mr.start(500);
+  return { t0, stop() { return new Promise(res => { mr.onstop = () => res({ blob: new Blob(chunks, { type: mr.mimeType || m || 'audio/webm' }), seconds: (performance.now() - t0) / 1000 }); try { mr.stop(); } catch (e) { mr.onstop(); } }); } };
+}
+
+/* ---- correction ---- */
+const CORR_RULES = `- **내가 쓴 단어와 문장 순서를 최대한 그대로 둔다.** 고치는 대상은 아래만이다:
+  - 문법 오류, 어색하거나 틀린 단어
+  - 끝나지 않은 문장, 같은 말 반복, "uh/um"
+  - 사실 시트와 어긋나는 내용(과장, 남의 일을 내가 한 것처럼 말함 등)
+  - 슬라이드 내용과 다른 말(숫자, 용어)
+- 문장을 더 멋지게 바꾸거나 새 내용을 덧붙이지 않는다. 쉬운 단어를 어려운 단어로 바꾸지 않는다.
+- 받아쓰기 오류로 보이는 것은 고치되 "받아쓰기 오류 추정"으로 따로 표시한다.
+- 이전 "내 버전"이 있으면, 그와 크게 다르지 않은 한 이전 버전의 표현을 유지한다(매번 다른 교정이 나오면 외워지지 않는다).`;
+const CORR_SCHEMA = { type: 'object', additionalProperties: false,
+  required: ['corrected','changes','key_sentences','missing_ko','fact_flags','time_note_ko'],
+  properties: {
+    corrected: { type: 'string' },
+    changes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['said','fixed','type','why_ko'],
+      properties: { said: { type: 'string' }, fixed: { type: 'string' }, type: { type: 'string', enum: ['grammar','word','fact','slide','filler','asr'] }, why_ko: { type: 'string' } } } },
+    key_sentences: { type: 'array', items: { type: 'string' } },
+    missing_ko: { type: 'string' },
+    fact_flags: { type: 'array', items: { type: 'string' } },
+    time_note_ko: { type: 'string' }
+  } };
+function corrSystem() {
+  return `You correct a spoken rehearsal of one presentation slide. ${CANDIDATE}
+He cannot memorize a written script. He talks in his own words while looking at the slide, and by repeating it his own version becomes natural. Your job is to make the SMALLEST corrections to what he actually said. You are NOT writing a new script.
+
+Correction rules (follow exactly; "나/내" means the speaker):
+${CORR_RULES}
+
+Output fields:
+- corrected: his whole speech for this slide with only the corrections above applied (English).
+- changes: every change you made. "said" quotes his words from the transcript; "fixed" is your replacement; type is one of grammar, word, fact, slide, filler, asr (asr = 받아쓰기 오류 추정: the transcript is probably wrong, not him); why_ko is a short Korean reason.
+- key_sentences: 1-2 sentences he must say on this slide, copied exactly from "corrected".
+- missing_ko: important content on the slide that he did not mention, in Korean ("" if none).
+- fact_flags: parts that contradict the fact sheet (exaggeration, claiming someone else's work, etc.), in Korean, specific. Do not call something wrong just because the fact sheet does not mention it.
+- time_note_ko: one Korean line comparing his speaking time with the target time.
+If the fact sheet contains presentation principles, treat them as strict rules (wording to use or avoid, how to describe his role).
+
+${factBlock()}`;
+}
+function corrUser(i, a) {
+  const pr = D.prac[i], prev = pr.versions.length ? pr.versions[pr.versions.length - 1].text : '';
+  return `Slide ${i + 1} of ${D.deck.n}. Target time: ${D.deck.targets[i]} seconds. His speaking time: ${Math.round(a.seconds)} seconds.
+<slide_text>
+${D.deck.texts[i] || '(no text extracted)'}
+</slide_text>
+<previous_my_version>
+${prev || '(none yet)'}
+</previous_my_version>
+<transcript>
+${a.transcript}
+</transcript>`;
+}
+async function savePrac(i) { try { const p = D.prac[i]; p.attempts = p.attempts.slice(-30); await idbPut('prac', i, JSON.parse(JSON.stringify(p))); } catch (e) { deckMsg('저장 실패: ' + e.message, 'err'); } }
+let renderQ = 0;
+function deckRefresh() { if ($('deck').hidden) return; clearTimeout(renderQ); renderQ = setTimeout(() => { if (!D.rec) renderDeck(); }, 120); }
+async function processAttempt(i, a) {
+  const blob = D.blobs.get(a.id);
+  if (a.status === 'stt' || a.status === 'stt-fail') {
+    if (!blob) { a.status = 'stt-fail'; a.error = '녹음이 메모리에 없습니다(새로고침하면 사라짐)'; await savePrac(i); deckRefresh(); return; }
+    a.status = 'stt'; a.error = ''; deckRefresh();
+    try { a.transcript = await transcribe(blob); }
+    catch (e) { a.status = 'stt-fail'; a.error = e.message; await savePrac(i); deckRefresh(); return; }
+    if (!a.transcript) { a.status = 'empty'; await savePrac(i); deckRefresh(); return; }
+  }
+  a.status = 'correcting'; a.error = ''; await savePrac(i); deckRefresh();
+  const args = { model: cfg.claudeModel, system: corrSystem(), user: corrUser(i, a), schema: CORR_SCHEMA, effort: 'medium', maxTokens: 12000 };
+  try {
+    let r;
+    try { r = await claudeJSON(args); }
+    catch (e) { if (e.kind === 'parse' || e.status === 429 || e.status >= 500 || e.kind === 'net') { await sleep(1500); r = await claudeJSON(args); } else throw e; }
+    a.result = r; a.status = 'done';
+  } catch (e) { a.status = 'fail'; a.error = e.message; }
+  await savePrac(i); deckRefresh();
+}
+function newAttempt(i, blob, seconds, mode, rehId) {
+  const a = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: Date.now(), mode, rehId: rehId || '', seconds, status: 'stt', transcript: '', result: null, error: '' };
+  D.blobs.set(a.id, blob);
+  D.prac[i].attempts.push(a);
+  D.sel[i] = a.id;
+  return a;
+}
+
+/* ---- word diff ---- */
+function wdiff(a, b) {
+  const A = (a || '').split(/\s+/).filter(Boolean), B = (b || '').split(/\s+/).filter(Boolean);
+  const nz = w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const n = A.length, m = B.length;
+  if (n * m > 4e6) return { left: esc(a), right: esc(b) };
+  const W = m + 1, dp = new Uint16Array((n + 1) * W);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i * W + j] = nz(A[i]) === nz(B[j]) ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
+  const L = [], R = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (nz(A[i]) === nz(B[j])) { L.push(esc(A[i])); R.push(esc(B[j])); i++; j++; }
+    else if (dp[(i + 1) * W + j] >= dp[i * W + j + 1]) L.push(`<del>${esc(A[i++])}</del>`);
+    else R.push(`<ins>${esc(B[j++])}</ins>`);
+  }
+  while (i < n) L.push(`<del>${esc(A[i++])}</del>`);
+  while (j < m) R.push(`<ins>${esc(B[j++])}</ins>`);
+  return { left: L.join(' '), right: R.join(' ') };
+}
+
+/* ---- rendering ---- */
+function attemptHTML(i, a) {
+  if (!a) return '';
+  let h = `<div class="card" style="display:grid;gap:10px"><div class="row" style="justify-content:space-between"><b>${a.mode === 'rehearsal' ? '리허설' : '연습'} · ${esc(new Date(a.date).toLocaleString('ko-KR'))} · ${fmt(a.seconds)}</b></div>`;
+  if (a.status === 'stt') return h + '<p class="hint"><span class="spin"></span> 받아쓰는 중…</p></div>';
+  if (a.status === 'stt-fail') return h + `<p class="msg err">받아쓰기 실패: ${esc(a.error)}</p>${D.blobs.has(a.id) ? `<div><button class="btn small" data-aretry="${a.id}">다시 시도</button></div>` : ''}</div>`;
+  if (a.status === 'empty') return h + '<p class="hint">받아쓴 내용이 없습니다(소리가 거의 없음).</p></div>';
+  if (a.status === 'correcting') return h + `<div class="said">${esc(a.transcript)}</div><p class="hint"><span class="spin"></span> 교정 중…</p></div>`;
+  if (a.status === 'fail') return h + `<div class="said">${esc(a.transcript)}</div><p class="msg err">교정 실패: ${esc(a.error)}</p><div><button class="btn small" data-aretry="${a.id}">다시 교정</button></div></div>`;
+  const r = a.result, d = wdiff(a.transcript, r.corrected);
+  if (r.fact_flags && r.fact_flags.length) h += `<div class="redbox"><b>사실 관계 경고</b><ul style="margin:4px 0 0;padding-left:18px">${r.fact_flags.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`;
+  if (r.key_sentences && r.key_sentences.length) h += `<div class="keys">${r.key_sentences.map(esc).join('<br>')}</div>`;
+  h += `<div class="diff"><div><h4>내가 한 말</h4>${d.left}</div><div><h4>고친 말</h4>${d.right}</div></div>`;
+  if (r.time_note_ko) h += `<p class="meta" style="margin:0">⏱ ${esc(r.time_note_ko)}</p>`;
+  if (r.missing_ko) h += `<p class="msg" style="margin:0">빠진 내용: ${esc(r.missing_ko)}</p>`;
+  if (r.changes.length) h += `<div>${r.changes.map(c => `<div class="chg"><span class="ttag ${esc(c.type)}">${esc(TYPE_KO[c.type] || c.type)}</span><s>${esc(c.said)}</s> → <b>${esc(c.fixed)}</b> <span class="meta">${esc(c.why_ko)}</span></div>`).join('')}</div>`;
+  else h += '<p class="hint">고칠 곳이 없습니다.</p>';
+  const pr = D.prac[i], saved = pr.versions.some(v => v.from === a.id);
+  h += `<div class="row"><button class="btn ${saved ? '' : 'main'}" data-savever="${a.id}" ${saved ? 'disabled' : ''}>${saved ? '내 버전으로 저장됨' : '이걸 내 버전으로 저장'}</button><button class="btn small" data-speak="${a.id}">▶ 고친 말 듣기</button></div></div>`;
+  return h;
+}
+function sideHTML(i) {
+  const pr = D.prac[i], atts = pr.attempts;
+  let h = `<aside class="card"><h2 style="font-size:16px">이 슬라이드 연습 기록</h2>`;
+  const done = atts.filter(a => a.status === 'done').slice(-12);
+  if (done.length) {
+    const mx = Math.max(1, ...done.map(a => realChanges(a.result)));
+    h += `<div class="meta">회차별 고친 개수 (받아쓰기 오류 제외)</div><div class="bars">${done.map(a => { const c = realChanges(a.result); return `<span style="height:${Math.max(4, c / mx * 100)}%"><b>${c}</b></span>`; }).join('')}</div>`;
+  }
+  if (!atts.length) h += '<p class="hint">아직 기록이 없습니다.</p>';
+  h += atts.slice().reverse().map((a, k) => `<button class="att ${D.sel[i] === a.id ? 'sel' : ''}" data-att="${a.id}"><span>#${atts.length - k} ${a.mode === 'rehearsal' ? '리허설' : '연습'} · ${fmt(a.seconds)}</span><span>${a.status === 'done' ? `고침 ${realChanges(a.result)}` : a.status === 'stt' || a.status === 'correcting' ? '<span class="spin"></span>' : a.status === 'empty' ? '무음' : '실패'}</span></button>`).join('');
+  return h + '</aside>';
+}
+async function renderDeck() {
+  const body = $('deckBody');
+  const has = !!D.deck;
+  for (const id of ['deckClear','cardsBtn','rehBtn']) $(id).disabled = !has || !!D.reh || !!D.rec;
+  if (!has) {
+    body.innerHTML = `<div class="card"><h2>덱을 불러오세요</h2><p>PowerPoint에서 덱을 PDF로 내보낸 뒤 위의 <b>덱 불러오기 (PDF)</b>를 누르세요. 슬라이드 이미지와 텍스트는 이 브라우저(IndexedDB)에만 저장되고 저장소나 서버에는 올라가지 않습니다.</p><p class="hint">PC: PowerPoint → 파일 → 내보내기 → PDF/XPS 문서 만들기 · Mac: 파일 → 내보내기 → 파일 형식 PDF. 휴대폰에서는 파일 앱이나 OneDrive에서 PDF를 고르면 됩니다.</p></div>`;
+    return;
+  }
+  if (D.view === 'cards') return renderCards();
+  if (D.view === 'rsum') return renderRehSummary();
+  const i = D.i, n = D.deck.n, pr = D.prac[i];
+  const url = await pageURL(i);
+  const ver = pr.versions[pr.versions.length - 1];
+  const totalT = D.deck.targets.reduce((x, y) => x + (+y || 0), 0);
+  let h = '';
+  if (D.reh) {
+    h += `<div class="rehbar"><b>리허설 ${i + 1}/${n}</b><span>전체 <span id="rehTotal">0:00</span> / 10:00</span><span>이 장 <span id="rehSlide">0:00</span> / ${fmt(D.deck.targets[i])}</span><span style="flex:1"></span><button class="btn" id="rehNext">${i === n - 1 ? '끝 ■' : '다음 ▶'}</button><button class="btn" id="rehStop">중단</button></div>`;
+  }
+  h += `<div class="dgrid"><div class="dmain">`;
+  h += `<div class="slidebox">${url ? `<img src="${url}" alt="슬라이드 ${i + 1}">` : '이미지 없음'}</div>`;
+  if (!D.reh) {
+    h += `<div class="row nav"><button class="btn" id="dPrev" ${i === 0 || D.rec ? 'disabled' : ''}>◀</button><select id="dJump" ${D.rec ? 'disabled' : ''}>${Array.from({ length: n }, (_, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>${k + 1} / ${n}${D.deck.short[k] ? ' (짧은 장)' : ''}</option>`).join('')}</select><button class="btn" id="dNext" ${i === n - 1 || D.rec ? 'disabled' : ''}>▶</button>
+      <label class="meta">목표 <input type="number" id="dTarget" min="5" max="300" step="5" value="${D.deck.targets[i]}"> 초</label><span class="meta">전체 목표 합계 ${fmt(totalT)}</span></div>`;
+  }
+  h += `<details class="card" id="myVer" ${D.verOpen ? 'open' : ''}><summary>내 버전 ${ver ? `(v${pr.versions.length} · ${esc(new Date(ver.date).toLocaleDateString('ko-KR'))})` : '(아직 없음)'}</summary>`;
+  if (ver) {
+    h += `<p style="margin:10px 0">${esc(ver.text)}</p><div class="row"><button class="btn small" id="verSpeak">▶ 읽기</button></div>`;
+    if (pr.versions.length > 1) h += `<details style="margin-top:8px"><summary class="meta">이전 버전 ${pr.versions.length - 1}개</summary>${pr.versions.slice(0, -1).reverse().map((v, k) => `<p class="meta"><b>v${pr.versions.length - 1 - k}</b> · ${esc(new Date(v.date).toLocaleString('ko-KR'))}<br>${esc(v.text)}</p>`).join('')}</details>`;
+  } else h += '<p class="hint">교정 결과에서 "이걸 내 버전으로 저장"을 누르면 여기 나옵니다. 다음 교정의 기준이 됩니다.</p>';
+  h += `</details>`;
+  if (!D.reh) {
+    h += `<div class="card recbar"><button class="btn big ${D.rec ? 'rec' : 'main'}" id="dRec">${D.rec ? '■ 녹음 끝' : '● 녹음 시작'}</button><span class="time" id="dTime">${D.rec ? fmt((performance.now() - D.rec.t0) / 1000) : '0:00'}</span><span class="meta">이 슬라이드 목표 ${fmt(D.deck.targets[i])}</span></div>`;
+    const a = pr.attempts.find(x => x.id === D.sel[i]) || pr.attempts[pr.attempts.length - 1];
+    if (a) h += attemptHTML(i, a);
+  } else h += `<div class="card"><p class="hint" style="margin:0">● 녹음 중입니다. 이 장을 다 말하면 "다음"을 누르세요. 교정은 리허설이 끝난 뒤 한꺼번에 합니다.</p></div>`;
+  h += `</div>${D.reh ? '' : sideHTML(i)}</div>`;
+  body.innerHTML = h;
+  bindDeck();
+}
+function bindDeck() {
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on('dPrev', () => { if (D.i > 0) { D.i--; renderDeck(); } });
+  on('dNext', () => { if (D.i < D.deck.n - 1) { D.i++; renderDeck(); } });
+  const j = $('dJump'); if (j) j.onchange = () => { D.i = +j.value; renderDeck(); };
+  const t = $('dTarget'); if (t) t.onchange = async () => { const v = Math.max(5, Math.min(300, Math.round(+t.value || 0))); D.deck.targets[D.i] = v; await idbPut('meta', 'deck', D.deck); renderDeck(); };
+  const mv = $('myVer'); if (mv) mv.ontoggle = () => { D.verOpen = mv.open; };
+  on('verSpeak', () => { const p = D.prac[D.i]; if (S && S.speaking) { S.cancel(); return; } speak('me', p.versions[p.versions.length - 1].text, 0.95); });
+  on('dRec', toggleRec);
+  on('rehNext', rehNext);
+  on('rehStop', () => { if (confirm('리허설을 중단할까요? (녹음은 버립니다)')) { abortRehearsal(); renderDeck(); } });
+}
+$('deckBody').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = D.i, pr = D.prac[i]; if (!pr) return;
+  const find = id => pr.attempts.find(a => a.id === id);
+  if (b.dataset.att) { D.sel[i] = b.dataset.att; renderDeck(); }
+  if (b.dataset.aretry) { const a = find(b.dataset.aretry); if (a) processAttempt(i, a); }
+  if (b.dataset.savever) {
+    const a = find(b.dataset.savever); if (!a || !a.result) return;
+    pr.versions.push({ text: a.result.corrected, keys: a.result.key_sentences || [], date: Date.now(), from: a.id });
+    await savePrac(i); D.verOpen = true; renderDeck();
+  }
+  if (b.dataset.speak) { const a = find(b.dataset.speak); if (S && S.speaking) { S.cancel(); return; } if (a && a.result) speak('me', a.result.corrected, 0.95); }
+  if (b.dataset.goslide != null) { D.i = +b.dataset.goslide; D.view = 'slide'; if (b.dataset.aid) D.sel[D.i] = b.dataset.aid; renderDeck(); }
+});
+
+async function toggleRec() {
+  if (D.rec) {
+    const r = D.rec; D.rec = null; clearInterval(D.recT);
+    const res = await r.stop();
+    const i = D.i;
+    if (res.seconds < 1.5) { deckMsg('녹음이 너무 짧습니다.'); renderDeck(); return; }
+    const a = newAttempt(i, res.blob, res.seconds, 'single');
+    await savePrac(i);
+    renderDeck();
+    processAttempt(i, a);
+    return;
+  }
+  if (!secret.openaiKey || !secret.anthropicKey) { deckMsg('설정 화면에서 OpenAI 키와 Anthropic 키를 먼저 넣어 주세요.', 'err'); return; }
+  if (pickMime() === null) { deckMsg('이 브라우저는 녹음을 지원하지 않습니다.', 'err'); return; }
+  if (!await ensureMic()) return;
+  if (S) S.cancel();
+  deckMsg('');
+  D.rec = startRec();
+  renderDeck();
+  D.recT = setInterval(() => {
+    const el = $('dTime'); if (!el || !D.rec) return;
+    const s = (performance.now() - D.rec.t0) / 1000; el.textContent = fmt(s); el.classList.toggle('over', s > D.deck.targets[D.i]);
+  }, 250);
+}
+
+/* ---- full rehearsal ---- */
+async function startRehearsal() {
+  if (!secret.openaiKey || !secret.anthropicKey) { deckMsg('설정 화면에서 OpenAI 키와 Anthropic 키를 먼저 넣어 주세요.', 'err'); return; }
+  if (pickMime() === null) { deckMsg('이 브라우저는 녹음을 지원하지 않습니다.', 'err'); return; }
+  if (!await ensureMic()) return;
+  if (S) S.cancel();
+  deckMsg('');
+  D.i = 0; D.view = 'slide';
+  const now = performance.now();
+  D.reh = { id: 'r' + Date.now().toString(36), date: Date.now(), t0: now, slideT0: now, rec: startRec(), parts: [] };
+  await renderDeck();
+  D.recT = setInterval(() => {
+    if (!D.reh) return;
+    const now2 = performance.now(), a = $('rehTotal'), b = $('rehSlide');
+    if (a) a.textContent = fmt((now2 - D.reh.t0) / 1000);
+    if (b) { const s = (now2 - D.reh.slideT0) / 1000; b.textContent = fmt(s); b.style.fontWeight = s > D.deck.targets[D.i] ? '700' : ''; }
+  }, 250);
+}
+async function rehNext() {
+  const R = D.reh; if (!R || R.busy) return;
+  R.busy = true;
+  const i = D.i, last = i === D.deck.n - 1, old = R.rec;
+  R.rec = last ? null : startRec();
+  const now = performance.now();
+  const sec = (now - R.slideT0) / 1000; R.slideT0 = now;
+  const res = await old.stop();
+  R.parts.push({ i, blob: res.blob, seconds: sec });
+  R.busy = false;
+  if (!last) { D.i++; renderDeck(); return; }
+  clearInterval(D.recT);
+  const total = (now - R.t0) / 1000;
+  D.reh = null;
+  const summary = { id: R.id, date: R.date, total, slides: [] };
+  const work = [];
+  for (const p of R.parts) {
+    if (p.seconds < 1.5) { summary.slides.push({ i: p.i, seconds: p.seconds, aid: '' }); continue; }
+    const a = newAttempt(p.i, p.blob, p.seconds, 'rehearsal', R.id);
+    summary.slides.push({ i: p.i, seconds: p.seconds, aid: a.id });
+    await savePrac(p.i);
+    work.push(() => processAttempt(p.i, a));
+  }
+  D.lastReh = summary; await idbPut('meta', 'lastReh', summary);
+  D.view = 'rsum'; renderDeck();
+  let k = 0; const runOne = async () => { while (k < work.length) { const f = work[k++]; try { await f(); } catch (e) {} } };
+  await Promise.all([runOne(), runOne(), runOne()]);
+}
+function abortRehearsal() {
+  const R = D.reh; if (!R) return;
+  D.reh = null; clearInterval(D.recT);
+  if (R.rec) R.rec.stop();
+  D.view = 'slide';
+}
+function renderRehSummary() {
+  const s = D.lastReh;
+  if (!s) { D.view = 'slide'; return renderDeck(); }
+  let h = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">리허설 결과 · ${esc(new Date(s.date).toLocaleString('ko-KR'))}</h2><button class="btn" data-goslide="0">슬라이드 보기</button></div>
+  <p style="font:600 28px/1.2 'Space Grotesk',sans-serif;margin:10px 0" class="${s.total > 600 ? 'over' : ''}">전체 ${fmt(s.total)} <span class="meta" style="font-size:15px">/ 목표 10:00 (${s.total > 600 ? fmt(s.total - 600) + ' 초과' : fmt(600 - s.total) + ' 남음'})</span></p>
+  <table class="rtable"><tr><th>장</th><th>시간 / 목표</th><th>교정</th><th></th></tr>`;
+  for (const sl of s.slides) {
+    const a = sl.aid ? D.prac[sl.i].attempts.find(x => x.id === sl.aid) : null;
+    const tg = D.deck.targets[sl.i];
+    const st = !a ? '너무 짧음' : a.status === 'done' ? `고침 ${realChanges(a.result)}${a.result.fact_flags.length ? ' · <b style="color:var(--bad)">사실 경고</b>' : ''}` : a.status === 'stt' || a.status === 'correcting' ? '<span class="spin"></span>' : a.status === 'empty' ? '무음' : '실패';
+    h += `<tr><td>${sl.i + 1}</td><td class="${sl.seconds > tg * 1.2 ? 'over' : ''}">${fmt(sl.seconds)} / ${fmt(tg)}</td><td>${st}</td><td>${a ? `<button class="btn small" data-goslide="${sl.i}" data-aid="${a.id}">보기</button>` : ''}</td></tr>`;
+  }
+  $('deckBody').innerHTML = h + '</table></div>';
+}
+async function renderCards() {
+  let h = `<div class="row"><button class="btn" data-goslide="${D.i}">← 슬라이드로</button><span class="hint">면접 직전에 훑어보는 용도 · 저장한 "내 버전"의 핵심 문장 (없으면 최근 교정 결과)</span></div>`;
+  for (let i = 0; i < D.deck.n; i++) {
+    const pr = D.prac[i], v = pr.versions[pr.versions.length - 1];
+    const lastDone = pr.attempts.slice().reverse().find(a => a.status === 'done');
+    const keys = v && v.keys && v.keys.length ? v.keys : lastDone ? lastDone.result.key_sentences : [];
+    const url = await pageURL(i);
+    h += `<div class="card kcard"><img src="${url}" alt="슬라이드 ${i + 1}"><div><div class="meta">슬라이드 ${i + 1} · 목표 ${fmt(D.deck.targets[i])}${v ? '' : lastDone ? ' · (아직 저장 안 함)' : ''}</div>${keys.length ? keys.map(k => `<p style="margin:6px 0;font-weight:700;font-size:17px">${esc(k)}</p>`).join('') : '<p class="hint">아직 연습 기록이 없습니다.</p>'}</div></div>`;
+  }
+  $('deckBody').innerHTML = h;
+}
+
+fillSetup();
+show('setup');
+})();
+</script>
+</body>
+</html>

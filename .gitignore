@@ -1,0 +1,5 @@
+# Private material: never commit (public repo)
+factsheet.md
+*.pptx
+*.pdf
+.DS_Store
